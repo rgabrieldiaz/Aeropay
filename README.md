@@ -6,8 +6,9 @@ Non-custodial P2P marketplace escrow on Cardano combining **Aiken smart contract
 
 ## Team
 
-- **Gabriel Diaz** — Smart Contracts (Aiken), Off-chain SDK (MeshJS), Frontend
-- **Marco** — Preprod API Keys, Provider & AI Agent Integration
+- **Ricardo Gabriel Diaz** — Smart Contracts (Aiken + ContractsLibrary), Off-chain SDK (MeshJS), Frontend
+- **Marco** — Preprod Infrastructure, Demeter Provider & AI Shipping Verification Integration
+- **Lulo** ([LinkedIn](https://www.linkedin.com/in/lulox/)) — Product, Strategy & Business Development
 
 ## Core Architecture
 

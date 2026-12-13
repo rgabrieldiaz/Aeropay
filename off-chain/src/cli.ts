@@ -1,9 +1,9 @@
 import { getBundledValidators, hasBundledBlueprint } from "./contract.js";
 import {
-  createGiftCardContractFromEnv,
+  type AeropayEnv,
+  createEscrowContractFromEnv,
   createWalletFromEnv,
   DEPLOYMENT_FILE,
-  type GiftCardEnv,
   loadDeployment,
   loadEnv,
   resolveNetwork,
@@ -14,18 +14,6 @@ import {
 } from "./node.js";
 import { launchSettings } from "./settings.js";
 
-// Runnable entry point for `just dev` / `npm start` and the Settings and gift
-// card commands. It submits real transactions when the blueprint is bundled and
-// the required environment variables are present, and degrades to guidance
-// otherwise. The blueprint is bundled from ../blueprint/plutus.json before this
-// runs (the npm "pre" hooks call scripts/bundle-blueprint.mjs).
-//
-//   npm start                                 # status: blueprint + env + settings
-//   npx tsx src/cli.ts settings-init [delayMs] # launch the Settings instance
-//   npx tsx src/cli.ts pause | unpause         # propose + apply the pause flag
-//   npx tsx src/cli.ts create <name> <lovelace>
-//   npx tsx src/cli.ts redeem <createTxHash>
-
 async function printStatus(): Promise<void> {
   if (!hasBundledBlueprint()) {
     console.log("No blueprint bundled.");
@@ -35,10 +23,9 @@ async function printStatus(): Promise<void> {
     return;
   }
 
-  const { giftCard, redeem } = getBundledValidators();
+  const { escrow } = getBundledValidators();
   console.log("Bundled on-chain blueprint:");
-  console.log(`  gift_card (mint):  ${giftCard.length} hex chars`);
-  console.log(`  redeem    (spend): ${redeem.length} hex chars`);
+  console.log(`  escrow (spend): ${escrow.length} hex chars`);
   console.log("");
 
   const env = loadEnv();
@@ -54,7 +41,13 @@ async function printStatus(): Promise<void> {
     console.log("  npx tsx src/cli.ts settings-init");
     return;
   }
-  const { settings } = await createGiftCardContractFromEnv({ env: env.env, deployment });
+  const { contract, settings } = await createEscrowContractFromEnv({
+    env: env.env,
+    deployment,
+  });
+  const script = contract.getScript();
+  console.log(`Escrow script address (${env.env.network}): ${script.scriptAddress}`);
+  console.log(`Escrow script hash: ${script.scriptHash}`);
   try {
     const state = await settings.read();
     console.log(`Settings: pause_protocol = ${state.paused}`);
@@ -67,7 +60,7 @@ async function printStatus(): Promise<void> {
   }
 }
 
-function requireEnv(): GiftCardEnv {
+function requireEnv(): AeropayEnv {
   if (!hasBundledBlueprint()) {
     throw new Error(
       "No blueprint bundled. Build on-chain first: " +
@@ -93,15 +86,13 @@ async function connect() {
         "npx tsx src/cli.ts settings-init",
     );
   }
-  return createGiftCardContractFromEnv({ env, deployment });
+  return createEscrowContractFromEnv({ env, deployment });
 }
 
 async function settingsInit(applyDelay: number): Promise<void> {
   const env = requireEnv();
   const { wallet, provider } = await createWalletFromEnv(env);
 
-  // On a local devnet, top the wallet up from the faucet so a fresh wallet has
-  // funds + collateral. Amount is in ADA. No-op (and not needed) on Blockfrost.
   const address = await wallet.getChangeAddress();
   if (await topupOnDevnet(provider, address, "10000")) {
     console.log(`Funded ${address.slice(0, 20)}… from the devnet faucet.`);
@@ -121,14 +112,13 @@ async function settingsInit(applyDelay: number): Promise<void> {
 
   console.log("Settings launched with pause_protocol = false.");
   console.log(`  tx: ${txHash}`);
-  console.log(`  saved to ${DEPLOYMENT_FILE}; gift cards are bound to it.`);
+  console.log(`  saved to ${DEPLOYMENT_FILE}; escrow orders are bound to it.`);
 }
 
 async function setPaused(paused: boolean): Promise<void> {
   const { settings, provider, wallet } = await connect();
   const address = await wallet.getChangeAddress();
 
-  // The settings validator rejects a proposal that doesn't change the value.
   const state = await settings.read();
   if (state.paused === paused && state.pending === null) {
     console.log(`Already pause_protocol = ${paused}; nothing to do.`);
@@ -162,43 +152,31 @@ async function setPaused(paused: boolean): Promise<void> {
   console.log(`  tx: ${applyTx}`);
 }
 
-async function create(tokenName: string, lovelace: string): Promise<void> {
+async function lockOrder(
+  orderId: string,
+  sellerAddress: string,
+  lovelace: string,
+): Promise<void> {
   const { contract, wallet, provider } = await connect();
-
-  const address = await wallet.getChangeAddress();
-  const topped = await topupOnDevnet(provider, address, "10000"); // 10,000 ADA
-  if (topped) console.log(`Funded ${address.slice(0, 20)}… from the devnet faucet.`);
-
-  const built = await contract.createGiftCard(tokenName, { lovelace: BigInt(lovelace) });
-  await built.sign(); // the wallet signs
-  await built.submit();
-  const { txHash } = built;
-  await waitForTx(provider, txHash, address);
-
-  console.log(`Gift card "${tokenName}" created.`);
-  console.log(`  tx: ${txHash}`);
-  console.log("Redeem it with:");
-  console.log(`  npx tsx src/cli.ts redeem ${txHash}`);
-}
-
-async function redeem(createTxHash: string): Promise<void> {
-  const { contract, provider, wallet } = await connect();
-
-  const giftCardUtxo = await contract.getGiftCardUtxo(createTxHash);
-  if (giftCardUtxo === undefined) {
-    throw new Error(
-      `No gift-card UTxO (output with an inline datum) found in tx ${createTxHash}.`,
-    );
+  const buyerAddress = await wallet.getChangeAddress();
+  if (await topupOnDevnet(provider, buyerAddress, "10000")) {
+    console.log(`Funded ${buyerAddress.slice(0, 20)}… from the devnet faucet.`);
   }
 
-  const built = await contract.redeemGiftCard(giftCardUtxo);
+  const built = await contract.lockOrder({
+    orderId,
+    buyerAddress,
+    sellerAddress,
+    agentAddress: buyerAddress,
+    priceLovelace: BigInt(lovelace),
+    deadline: Date.now() + 24 * 60 * 60 * 1000,
+  });
   await built.sign();
   await built.submit();
-  const { txHash } = built;
-  await waitForTx(provider, txHash, await wallet.getChangeAddress());
+  await waitForTx(provider, built.txHash, buyerAddress);
 
-  console.log("Gift card redeemed; assets released to your wallet.");
-  console.log(`  tx: ${txHash}`);
+  console.log(`Order "${orderId}" locked in Escrow.`);
+  console.log(`  tx: ${built.txHash}`);
 }
 
 async function main(): Promise<void> {
@@ -223,22 +201,16 @@ async function main(): Promise<void> {
     case "unpause":
       await setPaused(false);
       break;
-    case "create":
-      if (args.length < 2) {
-        throw new Error("usage: create <tokenName> <lovelace>");
+    case "lock":
+      if (args.length < 3) {
+        throw new Error("usage: lock <orderId> <sellerAddress> <lovelace>");
       }
-      await create(args[0]!, args[1]!);
-      break;
-    case "redeem":
-      if (args.length < 1) {
-        throw new Error("usage: redeem <createTxHash>");
-      }
-      await redeem(args[0]!);
+      await lockOrder(args[0]!, args[1]!, args[2]!);
       break;
     default:
       throw new Error(
         `Unknown command "${command}". ` +
-          "Use: status | settings-init | pause | unpause | create | redeem",
+          "Use: status | settings-init | pause | unpause | lock",
       );
   }
 }

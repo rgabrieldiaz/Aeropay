@@ -1,19 +1,18 @@
 import {
   applyParamsToScript,
-  builtinByteString,
   BuiltinByteString,
   BuiltTx,
+  deserializeAddress,
   deserializeDatum,
+  guard,
   IFetcher,
   Integer,
   ISubmitter,
-  List,
   mConStr0,
   mConStr1,
-  mint,
+  mConStr2,
   NetworkInput,
   output,
-  outputReference,
   referenceInput,
   resolveScriptHash,
   spend,
@@ -21,52 +20,31 @@ import {
   TxBuilder,
   TxWallet,
   UTxO,
+  validity,
 } from "@meshsdk/core";
 
 import { bundledBlueprint } from "./blueprint.generated.js";
 
-// Core, framework-agnostic bindings for the GiftCard contract, gated by the
-// contracts-library Settings protocol (beta). This module has no Node-only
-// dependencies (no `fs`), so it is safe to import in a browser frontend as well
-// as a backend. The on-chain blueprint is bundled in at build time from
-// ../blueprint/plutus.json (see scripts/bundle-blueprint.mjs), so the contract
-// always knows its validators — consumers never supply them.
-//
-// The `redeem` validator reads the Settings UTxO (a reference input) and
-// refuses to release a gift card while `pause_protocol` is true. Which Settings
-// instance it reads is fixed by its parameters (`SettingsRef`).
+// Core, framework-agnostic bindings for Cardano Trust Market (Aeropay) Escrow,
+// gated by the contracts-library Settings protocol (beta). Safe to import in
+// both browser frontends and Node backends.
 
 /** Plutus language version the on-chain validators are compiled to. */
 export const LANGUAGE_VERSION = "V3" as const;
 
-/**
- * Shape of the CIP-57 blueprint produced by the on-chain `aiken build`. Only
- * the fields this library reads are named; the index signatures tolerate the
- * many other fields a real plutus.json carries (preamble, redeemer, datum, …).
- */
 export type Blueprint = {
   validators: { title: string; compiledCode: string; [key: string]: unknown }[];
   [key: string]: unknown;
 };
 
-/** The two compiled validators the GiftCard flow needs. */
-export type GiftCardValidators = {
-  /** Compiled code of the `gift_card` minting policy. */
-  giftCard: string;
-  /** Compiled code of the `redeem` spending validator. */
-  redeem: string;
-};
-
-/** A reference to the seed UTxO that parameterises a gift card. */
-export type SeedUtxo = {
-  txHash: string;
-  outputIndex: number;
+export type EscrowValidators = {
+  /** Compiled code of the `escrow` spending validator. */
+  escrow: string;
 };
 
 /**
- * The Settings instance the gift cards are gated by: the settings NFT
- * (policy id + hex token name) and the address of the UTxO holding it. See
- * `settingsRefFor` in ./settings.ts.
+ * The Settings instance that can pause new shipments/deliveries: the settings
+ * NFT (policy id + hex token name) and the address of the UTxO holding it.
  */
 export type SettingsRef = {
   policyId: string;
@@ -74,23 +52,50 @@ export type SettingsRef = {
   address: string;
 };
 
-/**
- * The parameterised scripts and derived identifiers for a single gift card.
- * Useful on a frontend to display the policy id / script address without
- * building a transaction.
- */
-export type GiftCardScripts = {
-  giftCardScript: string;
-  policyId: string;
-  redeemScript: string;
-  redeemAddress: string;
-  /** The full asset unit (policy id + hex token name) of the gift-card token. */
-  unit: string;
+export type EscrowScriptInfo = {
+  scriptCbor: string;
+  scriptHash: string;
+  scriptAddress: string;
 };
 
-// Aiken prefixes validator titles with their module name, e.g.
-// "giftcard.gift_card.mint". We match on the "<validator>.<purpose>" suffix so
-// the lookup is independent of the module (file) name.
+export type EscrowState =
+  | { kind: "Locked" }
+  | { kind: "Shipped"; trackingHash: string };
+
+export type EscrowOrderParams = {
+  orderId: string;
+  buyerAddress: string;
+  sellerAddress: string;
+  agentAddress: string;
+  priceLovelace: bigint;
+  /** POSIX ms after which the buyer can claim a Refund if not shipped. */
+  deadline: number;
+};
+
+/** QR #1 payload: generated after payment is locked on-chain in Escrow. */
+export type PaymentQrPayload = {
+  type: "aeropay-payment-locked";
+  version: 1;
+  orderId: string;
+  txHash: string;
+  scriptAddress: string;
+  priceLovelace: string;
+  sellerAddress: string;
+  network: string;
+};
+
+/** QR #2 payload: generated after the AI Agent certifies shipping evidence. */
+export type ShippingQrPayload = {
+  type: "aeropay-shipping-certified";
+  version: 1;
+  orderId: string;
+  txHash: string;
+  trackingHash: string;
+  trackingCode: string;
+  carrier: string;
+  network: string;
+};
+
 export function findValidator(blueprint: Blueprint, suffix: string): string {
   const validator = blueprint.validators.find(
     (v) => v.title === suffix || v.title.endsWith(`.${suffix}`),
@@ -104,27 +109,19 @@ export function findValidator(blueprint: Blueprint, suffix: string): string {
   return validator.compiledCode;
 }
 
-/** Pull the gift_card (mint) and redeem (spend) validators out of a blueprint. */
-export function getGiftCardValidators(blueprint: Blueprint): GiftCardValidators {
+export function getEscrowValidator(blueprint: Blueprint): EscrowValidators {
   return {
-    giftCard: findValidator(blueprint, "gift_card.mint"),
-    redeem: findValidator(blueprint, "redeem.spend"),
+    escrow: findValidator(blueprint, "escrow.spend"),
   };
 }
 
-/** The blueprint inlined at build time, or null if none was bundled. */
 export { bundledBlueprint };
 
-/** Whether a blueprint was bundled into this build. */
 export function hasBundledBlueprint(): boolean {
   return bundledBlueprint !== null;
 }
 
-/**
- * The GiftCard validators bundled at build time. Throws if none was bundled —
- * build the on-chain component and run the off-chain `just build`.
- */
-export function getBundledValidators(): GiftCardValidators {
+export function getBundledValidators(): EscrowValidators {
   if (bundledBlueprint === null) {
     throw new Error(
       "No blueprint was bundled into this build. Build the on-chain component " +
@@ -132,18 +129,11 @@ export function getBundledValidators(): GiftCardValidators {
         "off-chain `just build`.",
     );
   }
-  return getGiftCardValidators(bundledBlueprint);
+  return getEscrowValidator(bundledBlueprint);
 }
 
-/**
- * Where the contracts read the chain and send transactions. Every Mesh
- * provider (BlockfrostProvider, YaciProvider, ...) is both. Give a MeshWallet
- * the same provider object: its UTxO reads are cached for 10 s, and a submit
- * clears that cache.
- */
-export type GiftCardProvider = IFetcher & ISubmitter;
+export type EscrowProvider = IFetcher & ISubmitter;
 
-/** The UTxO holding the settings NFT, or undefined if it isn't on chain. */
 export async function findSettingsUtxo(
   fetcher: IFetcher,
   settings: SettingsRef,
@@ -155,135 +145,184 @@ export async function findSettingsUtxo(
   return utxos.find((u) => u.output.plutusData !== undefined);
 }
 
-/**
- * The lovelace and assets to lock in a gift card, by unit (policy id + hex
- * asset name); amounts are bigint, e.g. `{ lovelace: 5_000_000n }`.
- */
-export type GiftValue = { lovelace?: bigint } & Record<string, bigint>;
+function paymentKeyHashOf(address: string): string {
+  const { pubKeyHash } = deserializeAddress(address);
+  if (!pubKeyHash) {
+    throw new Error(`Address has no payment key hash: ${address}`);
+  }
+  return pubKeyHash;
+}
 
-export type GiftCardContractInput = {
-  /** Reads chain state (UTxOs, protocol parameters, cost models) and submits. */
-  provider: GiftCardProvider;
-  /**
-   * The network transactions are built for: "preview", "preprod", "mainnet",
-   * or a devnet's `customNetwork(...)`. Every address is checked against it.
-   */
+/** Encode `EscrowDatum` matching `on-chain/validators/escrow.ak`. */
+export function encodeEscrowDatum(
+  params: EscrowOrderParams,
+  state: EscrowState,
+) {
+  const buyerPkh = paymentKeyHashOf(params.buyerAddress);
+  const sellerPkh = paymentKeyHashOf(params.sellerAddress);
+  const agentPkh = paymentKeyHashOf(params.agentAddress);
+
+  const encodedState =
+    state.kind === "Locked"
+      ? mConStr0([])
+      : mConStr1([stringToHex(state.trackingHash)]);
+
+  return mConStr0([
+    stringToHex(params.orderId),
+    mConStr0([buyerPkh]),
+    mConStr0([sellerPkh]),
+    mConStr0([agentPkh]),
+    params.priceLovelace,
+    params.deadline,
+    encodedState,
+  ]);
+}
+
+type PlutusJson = {
+  constructor?: number | bigint;
+  fields?: PlutusJson[];
+  bytes?: string;
+  int?: number | bigint;
+};
+
+function hexToUtf8(hex: string): string {
+  const bytes = new Uint8Array(
+    (hex.match(/.{1,2}/g) ?? []).map((b) => parseInt(b, 16)),
+  );
+  return new TextDecoder().decode(bytes);
+}
+
+/** Decode `EscrowDatum` from a UTxO's `plutusData` hex string. */
+export function decodeEscrowDatum(plutusData: string): {
+  orderId: string;
+  buyerPkh: string;
+  sellerPkh: string;
+  agentPkh: string;
+  priceLovelace: bigint;
+  deadline: number;
+  state: EscrowState;
+} {
+  const json = deserializeDatum<PlutusJson>(plutusData);
+  const fields = json.fields ?? [];
+  const orderId = hexToUtf8((fields[0] as BuiltinByteString).bytes ?? "");
+  const buyerPkh = (fields[1]?.fields?.[0] as BuiltinByteString)?.bytes ?? "";
+  const sellerPkh = (fields[2]?.fields?.[0] as BuiltinByteString)?.bytes ?? "";
+  const agentPkh = (fields[3]?.fields?.[0] as BuiltinByteString)?.bytes ?? "";
+  const priceLovelace = BigInt((fields[4] as Integer).int);
+  const deadline = Number((fields[5] as Integer).int);
+  const stateNode = fields[6];
+  const stateIdx = Number(stateNode?.constructor ?? 0);
+  const state: EscrowState =
+    stateIdx === 1
+      ? {
+          kind: "Shipped",
+          trackingHash: hexToUtf8(
+            (stateNode?.fields?.[0] as BuiltinByteString)?.bytes ?? "",
+          ),
+        }
+      : { kind: "Locked" };
+
+  return {
+    orderId,
+    buyerPkh,
+    sellerPkh,
+    agentPkh,
+    priceLovelace,
+    deadline,
+    state,
+  };
+}
+
+/** Build the QR #1 payload after buyer funds are locked on-chain. */
+export function buildPaymentQrPayload(input: {
+  orderId: string;
+  txHash: string;
+  scriptAddress: string;
+  priceLovelace: bigint;
+  sellerAddress: string;
+  network?: string;
+}): PaymentQrPayload {
+  return {
+    type: "aeropay-payment-locked",
+    version: 1,
+    orderId: input.orderId,
+    txHash: input.txHash,
+    scriptAddress: input.scriptAddress,
+    priceLovelace: input.priceLovelace.toString(),
+    sellerAddress: input.sellerAddress,
+    network: input.network ?? "preprod",
+  };
+}
+
+/** Build the QR #2 payload after the AI Agent certifies shipping evidence. */
+export function buildShippingQrPayload(input: {
+  orderId: string;
+  txHash: string;
+  trackingHash: string;
+  trackingCode: string;
+  carrier: string;
+  network?: string;
+}): ShippingQrPayload {
+  return {
+    type: "aeropay-shipping-certified",
+    version: 1,
+    orderId: input.orderId,
+    txHash: input.txHash,
+    trackingHash: input.trackingHash,
+    trackingCode: input.trackingCode,
+    carrier: input.carrier,
+    network: input.network ?? "preprod",
+  };
+}
+
+export type EscrowContractInput = {
+  provider: EscrowProvider;
   network: NetworkInput;
-  /** The wallet that pays, gets the change, and signs. */
   wallet: TxWallet;
-  /** The Settings instance that can pause redemptions. */
   settings: SettingsRef;
 };
 
-export class GiftCardContract {
-  private readonly provider: GiftCardProvider;
+export class EscrowContract {
+  private readonly provider: EscrowProvider;
   private readonly wallet: TxWallet;
   private readonly settings: SettingsRef;
   private readonly builder: TxBuilder;
-  private readonly giftCardCompiledCode: string;
-  private readonly redeemCompiledCode: string;
+  private readonly escrowCompiledCode: string;
 
-  constructor(input: GiftCardContractInput) {
+  constructor(input: EscrowContractInput) {
     this.provider = input.provider;
     this.wallet = input.wallet;
     this.settings = input.settings;
-    // One builder builds every gift-card transaction. It reads protocol
-    // parameters and cost models from the provider, and works out the scripts'
-    // execution units with Mesh's local evaluator.
     this.builder = new TxBuilder({ network: input.network, provider: input.provider });
-    const validators = getBundledValidators();
-    this.giftCardCompiledCode = validators.giftCard;
-    this.redeemCompiledCode = validators.redeem;
+    this.escrowCompiledCode = getBundledValidators().escrow;
   }
 
-  /** Apply the (token name, seed UTxO) parameters to the one-shot mint policy. */
-  private giftCardCbor(
-    tokenNameHex: string,
-    utxoTxHash: string,
-    utxoTxId: number,
-  ): string {
-    return applyParamsToScript(
-      this.giftCardCompiledCode,
-      [builtinByteString(tokenNameHex), outputReference(utxoTxHash, utxoTxId)],
-      "JSON",
-    );
-  }
-
-  /**
-   * Apply the (token name, policy id, settings policy, settings token name)
-   * parameters to the redeem spend script.
-   */
-  private redeemCbor(tokenNameHex: string, policyId: string): string {
-    return applyParamsToScript(this.redeemCompiledCode, [
-      tokenNameHex,
-      policyId,
+  /** Derive the parameterised Escrow script CBOR, hash, and address. */
+  getScript(): EscrowScriptInfo {
+    const scriptCbor = applyParamsToScript(this.escrowCompiledCode, [
       this.settings.policyId,
       this.settings.tokenName,
     ]);
+    const scriptHash = resolveScriptHash(scriptCbor, LANGUAGE_VERSION);
+    const scriptAddress = this.builder.scriptAddress({
+      code: scriptCbor,
+      version: LANGUAGE_VERSION,
+    });
+    return { scriptCbor, scriptHash, scriptAddress };
   }
 
-  /**
-   * Derive the parameterised scripts, policy id, and redeem address for a gift
-   * card seeded by `seedUtxo`. Pure: no wallet or network access, so it is safe
-   * to call from a frontend to preview an address.
-   */
-  getScripts(tokenName: string, seedUtxo: SeedUtxo): GiftCardScripts {
-    const tokenNameHex = stringToHex(tokenName);
-    const giftCardScript = this.giftCardCbor(
-      tokenNameHex,
-      seedUtxo.txHash,
-      seedUtxo.outputIndex,
-    );
-    const policyId = resolveScriptHash(giftCardScript, LANGUAGE_VERSION);
-    const redeemScript = this.redeemCbor(tokenNameHex, policyId);
-    return {
-      giftCardScript,
-      policyId,
-      redeemScript,
-      redeemAddress: this.builder.scriptAddress({
-        code: redeemScript,
-        version: LANGUAGE_VERSION,
-      }),
-      unit: policyId + tokenNameHex,
-    };
-  }
-
-  /**
-   * Build a transaction that mints a unique gift-card token and locks
-   * `giftValue` at the redeem script address. Creating works while the
-   * protocol is paused; only redeeming is gated. Returns the built, UNSIGNED
-   * transaction: `await built.sign()` then `await built.submit()` (the wallet
-   * signs), or hand `built.tx` to your own signer.
-   */
-  createGiftCard = async (
-    tokenName: string,
-    giftValue: GiftValue,
-  ): Promise<BuiltTx> => {
-    // The one-shot policy is parameterised by a UTxO the transaction spends,
-    // so the token can never be minted again: take one of the wallet's.
-    const { utxos } = await this.builder.readPayer(this.wallet);
-    const seed = utxos[0];
-    if (seed === undefined) throw new Error("No UTxOs found in wallet");
-    const tokenNameHex = stringToHex(tokenName);
-    const { giftCardScript, redeemAddress, unit } = this.getScripts(tokenName, seed);
+  /** Step 1: Buyer locks `priceLovelace` into the Escrow script with `Locked` state. */
+  lockOrder = async (params: EscrowOrderParams): Promise<BuiltTx> => {
+    const { scriptAddress } = this.getScript();
+    const datum = encodeEscrowDatum(params, { kind: "Locked" });
 
     return this.builder.build(
       [
-        spend.pubKey({ utxo: seed, label: "seed" }),
-        mint.plutus({
-          script: { code: giftCardScript, version: LANGUAGE_VERSION },
-          redeemer: { data: mConStr0([]) },
-          assets: { [tokenNameHex]: 1n },
-        }),
         output({
-          address: redeemAddress,
-          value: { ...giftValue, [unit]: 1n },
-          // The redeem side re-derives the scripts from this datum.
-          datum: {
-            type: "inline",
-            data: [seed.txHash, seed.outputIndex, tokenNameHex],
-          },
-          label: "giftCard",
+          address: scriptAddress,
+          value: { lovelace: params.priceLovelace },
+          datum: { type: "inline", data: datum },
+          label: "escrowLock",
         }),
       ],
       { payer: this.wallet },
@@ -291,14 +330,14 @@ export class GiftCardContract {
   };
 
   /**
-   * Build a transaction that burns a gift-card token and releases the locked
-   * assets to the wallet. The Settings UTxO is attached as a reference input;
-   * the build fails script evaluation while the protocol is paused.
-   * `giftCardUtxo` is the UTxO sitting at the redeem script address (see
-   * `getGiftCardUtxo`). Returns the built, UNSIGNED transaction, as
-   * `createGiftCard` does.
+   * Step 5: AI Agent certifies shipping evidence by anchoring `trackingHash`
+   * on-chain, transitioning `Locked -> Shipped { tracking_hash }`.
    */
-  redeemGiftCard = async (giftCardUtxo: UTxO): Promise<BuiltTx> => {
+  confirmShipment = async (
+    escrowUtxo: UTxO,
+    params: EscrowOrderParams,
+    trackingHash: string,
+  ): Promise<BuiltTx> => {
     const settingsUtxo = await findSettingsUtxo(this.provider, this.settings);
     if (settingsUtxo === undefined) {
       throw new Error(
@@ -307,42 +346,106 @@ export class GiftCardContract {
       );
     }
 
-    const inlineDatum = deserializeDatum<List>(
-      giftCardUtxo.output.plutusData!,
-    ).list;
-    const paramTxHash = (inlineDatum[0] as BuiltinByteString).bytes;
-    const paramTxId = Number((inlineDatum[1] as Integer).int);
-    const tokenNameHex = (inlineDatum[2] as BuiltinByteString).bytes;
-
-    const giftCardScript = this.giftCardCbor(tokenNameHex, paramTxHash, paramTxId);
-    const policyId = resolveScriptHash(giftCardScript, LANGUAGE_VERSION);
-    const redeemScript = this.redeemCbor(tokenNameHex, policyId);
+    const { scriptCbor, scriptAddress } = this.getScript();
+    const agentPkh = paymentKeyHashOf(params.agentAddress);
+    const nextDatum = encodeEscrowDatum(params, {
+      kind: "Shipped",
+      trackingHash,
+    });
 
     return this.builder.build(
       [
         spend.plutus({
-          utxo: giftCardUtxo,
-          script: { code: redeemScript, version: LANGUAGE_VERSION },
-          redeemer: { data: "" },
-          label: "giftCard",
-        }),
-        mint.plutus({
-          script: { code: giftCardScript, version: LANGUAGE_VERSION },
-          redeemer: { data: mConStr1([]) },
-          assets: { [tokenNameHex]: -1n },
+          utxo: escrowUtxo,
+          script: { code: scriptCbor, version: LANGUAGE_VERSION },
+          redeemer: { data: mConStr0([stringToHex(trackingHash)]) },
+          label: "escrowConfirmShipment",
         }),
         referenceInput({ utxo: settingsUtxo, label: "settings" }),
+        guard.pubKey({ keyHash: agentPkh }),
+        output({
+          address: scriptAddress,
+          value: { lovelace: params.priceLovelace },
+          datum: { type: "inline", data: nextDatum },
+          label: "escrowShipped",
+        }),
       ],
       { payer: this.wallet },
     );
   };
 
-  /**
-   * Find the gift-card UTxO produced by a `createGiftCard` transaction: the
-   * output carrying an inline datum (the one locked at the redeem address).
-   */
-  getGiftCardUtxo = async (txHash: string): Promise<UTxO | undefined> => {
+  /** Step 6: Buyer scans QR #2, confirms delivery, and releases ADA to Seller. */
+  confirmDelivery = async (
+    escrowUtxo: UTxO,
+    params: EscrowOrderParams,
+  ): Promise<BuiltTx> => {
+    const settingsUtxo = await findSettingsUtxo(this.provider, this.settings);
+    if (settingsUtxo === undefined) {
+      throw new Error(
+        `Settings UTxO not found at ${this.settings.address}. ` +
+          "Launch the Settings instance first (`just settings-init`).",
+      );
+    }
+
+    const { scriptCbor } = this.getScript();
+    const buyerPkh = paymentKeyHashOf(params.buyerAddress);
+
+    return this.builder.build(
+      [
+        spend.plutus({
+          utxo: escrowUtxo,
+          script: { code: scriptCbor, version: LANGUAGE_VERSION },
+          redeemer: { data: mConStr1([]) },
+          label: "escrowConfirmDelivery",
+        }),
+        referenceInput({ utxo: settingsUtxo, label: "settings" }),
+        guard.pubKey({ keyHash: buyerPkh }),
+        output({
+          address: params.sellerAddress,
+          value: { lovelace: params.priceLovelace },
+          label: "sellerPayout",
+        }),
+      ],
+      { payer: this.wallet },
+    );
+  };
+
+  /** Refund: Buyer reclaims funds after `deadline` if seller never shipped. */
+  refund = async (
+    escrowUtxo: UTxO,
+    params: EscrowOrderParams,
+    validFromMs: number,
+  ): Promise<BuiltTx> => {
+    const { scriptCbor } = this.getScript();
+    const buyerPkh = paymentKeyHashOf(params.buyerAddress);
+
+    return this.builder.build(
+      [
+        spend.plutus({
+          utxo: escrowUtxo,
+          script: { code: scriptCbor, version: LANGUAGE_VERSION },
+          redeemer: { data: mConStr2([]) },
+          label: "escrowRefund",
+        }),
+        validity({ from: validFromMs }),
+        guard.pubKey({ keyHash: buyerPkh }),
+        output({
+          address: params.buyerAddress,
+          value: { lovelace: params.priceLovelace },
+          label: "buyerRefund",
+        }),
+      ],
+      { payer: this.wallet },
+    );
+  };
+
+  /** Find the Escrow UTxO produced by a `lockOrder` or `confirmShipment` tx. */
+  getOrderUtxo = async (txHash: string): Promise<UTxO | undefined> => {
+    const { scriptAddress } = this.getScript();
     const utxos = await this.provider.fetchUTxOs(txHash);
-    return utxos.find((u) => u.output.plutusData !== undefined);
+    return utxos.find(
+      (u) =>
+        u.output.address === scriptAddress && u.output.plutusData !== undefined,
+    );
   };
 }

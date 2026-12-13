@@ -44,17 +44,9 @@ pause: _install
 unpause: _install
     npx tsx src/cli.ts unpause
 
-# Create a gift card: mint a token and lock <lovelace> at the script address.
-# Submits to the local devnet if one is running (INDEXER_URL in ../.env), else
-# to Demeter (needs DEMETER_API_KEY). Needs MNEMONIC either way — see
-# .env.example.
-create token lovelace: _install
-    npx tsx src/cli.ts create {{token}} {{lovelace}}
-
-# Redeem the gift card produced by the create transaction <txhash>. Fails while
-# the protocol is paused.
-redeem txhash: _install
-    npx tsx src/cli.ts redeem {{txhash}}
+# Lock an escrow order in ADA/lovelace for a seller address.
+lock orderId sellerAddress lovelace: _install
+    npx tsx src/cli.ts lock {{orderId}} {{sellerAddress}} {{lovelace}}
 
 clean:
     @rm -rf node_modules dist

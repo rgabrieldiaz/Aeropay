@@ -1,27 +1,19 @@
 import { existsSync } from "node:fs";
 
 import { config as loadDotenv } from "dotenv";
-import { MeshWallet, YaciProvider } from "@meshsdk/core";
+import { MeshWallet, YaciProvider, type BuiltTx } from "@meshsdk/core";
 import { describe, expect, it } from "vitest";
 
-import { GiftCardContract, hasBundledBlueprint } from "./contract.js";
-import { resolveNetwork, waitForTx, waitUntil } from "./node.js";
-import type { BuiltTx } from "@meshsdk/core";
-
+import {
+  buildPaymentQrPayload,
+  buildShippingQrPayload,
+  decodeEscrowDatum,
+  EscrowContract,
+  type EscrowOrderParams,
+  hasBundledBlueprint,
+} from "./contract.js";
+import { resolveNetwork, waitForTx } from "./node.js";
 import { launchSettings, ProtocolSettings } from "./settings.js";
-
-// End-to-end integration test against a real local devnet (Yaci DevKit):
-// launch a Settings instance, lock a gift card, pause the protocol (redeeming
-// is then rejected), unpause it, and redeem. It is gated so it runs ONLY when a
-// devnet is available and the on-chain blueprint has been built:
-//
-//   • INDEXER_URL — written to ../.env by `just -f devnet/Justfile dev`, or
-//     exported by the devnet component's ephemeral `just test`.
-//   • a bundled blueprint — produced by the on-chain `just build`.
-//
-// Otherwise it skips, so `just test` stays green with no devnet. This file ends
-// in `.test.ts`, so it is excluded from the library build (tsconfig) and never
-// reaches the importable package.
 
 for (const path of ["../.env", ".env.local", ".env"]) {
   if (existsSync(path)) loadDotenv({ path, override: false });
@@ -30,14 +22,10 @@ for (const path of ["../.env", ".env.local", ".env"]) {
 const indexerUrl = (process.env.INDEXER_URL ?? "").trim();
 const adminUrl = (process.env.YACI_ADMIN_URL ?? "http://localhost:10000").trim();
 const canRun = indexerUrl !== "" && hasBundledBlueprint();
-
-// When set (by the end-to-end CI smoke test), a skip is a failure — but only
-// once a devnet is actually live (INDEXER_URL set). See the plain MeshJS
-// template's integration test for the reasoning.
 const requireDevnet = (process.env.CARDANO_INIT_REQUIRE_DEVNET ?? "").trim() !== "";
 
 if (requireDevnet && indexerUrl !== "" && !hasBundledBlueprint()) {
-  describe("GiftCard + Settings on a Yaci devnet", () => {
+  describe("Escrow + Settings on a Yaci devnet", () => {
     it("must run under CARDANO_INIT_REQUIRE_DEVNET (devnet is live)", () => {
       throw new Error(
         "Devnet is live but no bundled blueprint — build the on-chain component first.",
@@ -48,14 +36,12 @@ if (requireDevnet && indexerUrl !== "" && !hasBundledBlueprint()) {
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** Sign a built transaction with its payer and submit it. Returns the tx hash. */
 async function signAndSubmit(built: BuiltTx): Promise<string> {
   await built.sign();
   await built.submit();
   return built.txHash;
 }
 
-/** Poll `fn` until `ok(result)` or we run out of tries. */
 async function poll<T>(
   fn: () => Promise<T>,
   ok: (v: T) => boolean,
@@ -71,85 +57,141 @@ async function poll<T>(
   throw new Error("timed out waiting for the devnet to reach the expected state");
 }
 
-(canRun ? describe : describe.skip)("GiftCard + Settings on a Yaci devnet", () => {
-  it("redeems only while the protocol is not paused", async () => {
-    const provider = new YaciProvider(indexerUrl, adminUrl);
-
-    // A fresh throwaway wallet — no seed phrase needed, the devnet faucet funds
-    // it. (brew() returns the mnemonic words; tolerate string or string[].)
-    const brewed = MeshWallet.brew();
-    const words = Array.isArray(brewed) ? brewed : String(brewed).split(" ");
-    const wallet = new MeshWallet({
-      networkId: 0,
-      fetcher: provider,
-      submitter: provider,
-      key: { type: "mnemonic", words },
-    });
-    await wallet.init();
-    const address = await wallet.getChangeAddress();
-
-    // Fund from the faucet: a small UTxO usable as collateral + large ones to
-    // spend. NOTE: Yaci's topup amount is in ADA, not lovelace.
-    await provider.addressTopup(address, "10"); // collateral
-    await provider.addressTopup(address, "10000");
-    await provider.addressTopup(address, "10000");
+async function createFundedWallet(
+  provider: YaciProvider,
+  topupAda: string[],
+): Promise<{ wallet: MeshWallet; address: string; words: string[] }> {
+  const brewed = MeshWallet.brew();
+  const words = Array.isArray(brewed) ? brewed : String(brewed).split(" ");
+  const wallet = new MeshWallet({
+    networkId: 0,
+    fetcher: provider,
+    submitter: provider,
+    key: { type: "mnemonic", words },
+  });
+  await wallet.init();
+  const address = await wallet.getChangeAddress();
+  for (const ada of topupAda) {
+    await provider.addressTopup(address, ada);
+  }
+  if (topupAda.length > 0) {
     await poll(
       () => provider.fetchAddressUTxOs(address),
-      (utxos) => utxos.length >= 3,
+      (utxos) => utxos.length >= topupAda.length,
     );
+  }
+  return { wallet, address, words };
+}
+
+(canRun ? describe : describe.skip)("Escrow + Settings on a Yaci devnet", () => {
+  it("completes the full 6-step Trust Market flow (Lock -> Ship -> Release)", async () => {
+    const provider = new YaciProvider(indexerUrl, adminUrl);
+
+    const buyer = await createFundedWallet(provider, ["10", "10000"]);
+    const agent = await createFundedWallet(provider, ["10", "1000"]);
+    const seller = await createFundedWallet(provider, []);
 
     const network = await resolveNetwork(
       {
         network: "preview",
         networkId: 0,
         provider: { kind: "yaci", url: indexerUrl, adminUrl },
-        mnemonic: words,
+        mnemonic: buyer.words,
       },
       provider,
     );
-    const settingsInput = { provider, wallet, network };
 
-    // Launch the Settings instance, unpaused.
-    const launch = await launchSettings({ ...settingsInput, applyDelay: 0 });
+    // Launch ContractsLibrary Settings (pause_protocol = false).
+    const launch = await launchSettings({
+      provider,
+      wallet: buyer.wallet,
+      network,
+      applyDelay: 0,
+    });
     await waitForTx(provider, await signAndSubmit(launch.built));
-    const settings = new ProtocolSettings({ ...settingsInput, deployment: launch.deployment });
+    const settings = new ProtocolSettings({
+      provider,
+      wallet: buyer.wallet,
+      network,
+      deployment: launch.deployment,
+    });
     expect(await settings.read()).toEqual({ paused: false, pending: null });
 
-    const contract = new GiftCardContract({
+    const buyerContract = new EscrowContract({
       provider,
       network,
-      wallet,
+      wallet: buyer.wallet,
+      settings: settings.ref,
+    });
+    const agentContract = new EscrowContract({
+      provider,
+      network,
+      wallet: agent.wallet,
       settings: settings.ref,
     });
 
-    const setPaused = async (paused: boolean) => {
-      const proposal = await settings.proposePaused(paused);
-      await waitForTx(provider, await signAndSubmit(proposal.built));
-      await waitUntil(provider, proposal.applyAfter);
-      await waitForTx(provider, await signAndSubmit(await settings.apply()));
-      expect(await settings.read()).toEqual({ paused, pending: null });
+    const params: EscrowOrderParams = {
+      orderId: "ORD-DEVNET-01",
+      buyerAddress: buyer.address,
+      sellerAddress: seller.address,
+      agentAddress: agent.address,
+      priceLovelace: 10_000_000n,
+      deadline: Date.now() + 3_600_000,
     };
 
-    // Create: mint a unique token and lock 5 ADA at the redeem script address.
-    const create = await contract.createGiftCard("IntegrationGift", {
-      lovelace: 5_000_000n,
+    // 1. Buyer locks 10 ADA in Escrow (QR #1).
+    const lockTxHash = await signAndSubmit(await buyerContract.lockOrder(params));
+    await waitForTx(provider, lockTxHash);
+    const lockedUtxo = await buyerContract.getOrderUtxo(lockTxHash);
+    expect(lockedUtxo).toBeDefined();
+    expect(decodeEscrowDatum(lockedUtxo!.output.plutusData!).state).toEqual({
+      kind: "Locked",
     });
-    await create.sign();
-    await create.submit();
-    await waitForTx(provider, create.txHash);
-    const giftUtxo = await contract.getGiftCardUtxo(create.txHash);
-    expect(giftUtxo, "the create tx should produce a gift-card UTxO").toBeDefined();
 
-    // Paused: the redeem validator rejects the spend (script evaluation fails).
-    await setPaused(true);
-    await expect(contract.redeemGiftCard(giftUtxo!)).rejects.toThrow();
+    const qr1 = buildPaymentQrPayload({
+      orderId: params.orderId,
+      txHash: lockTxHash,
+      scriptAddress: buyerContract.getScript().scriptAddress,
+      priceLovelace: params.priceLovelace,
+      sellerAddress: params.sellerAddress,
+    });
+    expect(qr1.type).toBe("aeropay-payment-locked");
 
-    // Unpaused: redeeming works again.
-    await setPaused(false);
-    const redeem = await contract.redeemGiftCard(giftUtxo!);
-    await redeem.sign();
-    await redeem.submit();
-    await waitForTx(provider, redeem.txHash);
-    expect(redeem.txHash).toMatch(/^[0-9a-f]{64}$/);
-  }, 600_000);
+    // 2. AI Agent certifies shipment and anchors trackingHash on-chain (QR #2).
+    const trackingHash = "sha256:dhl-998877-verified";
+    const shipTxHash = await signAndSubmit(
+      await agentContract.confirmShipment(lockedUtxo!, params, trackingHash),
+    );
+    await waitForTx(provider, shipTxHash);
+    const shippedUtxo = await agentContract.getOrderUtxo(shipTxHash);
+    expect(shippedUtxo).toBeDefined();
+    expect(decodeEscrowDatum(shippedUtxo!.output.plutusData!).state).toEqual({
+      kind: "Shipped",
+      trackingHash,
+    });
+
+    const qr2 = buildShippingQrPayload({
+      orderId: params.orderId,
+      txHash: shipTxHash,
+      trackingHash,
+      trackingCode: "DHL-998877",
+      carrier: "DHL",
+    });
+    expect(qr2.type).toBe("aeropay-shipping-certified");
+
+    // 3. Buyer scans QR #2, confirms delivery, and releases 10 ADA to Seller.
+    const releaseTxHash = await signAndSubmit(
+      await buyerContract.confirmDelivery(shippedUtxo!, params),
+    );
+    await waitForTx(provider, releaseTxHash, seller.address);
+
+    const sellerUtxos = await provider.fetchAddressUTxOs(seller.address);
+    const sellerLovelace = sellerUtxos.reduce(
+      (sum, u) =>
+        sum +
+        BigInt(u.output.amount.find((a) => a.unit === "lovelace")?.quantity ?? "0"),
+      0n,
+    );
+    expect(sellerLovelace).toBeGreaterThanOrEqual(10_000_000n);
+  }, 300_000);
 });

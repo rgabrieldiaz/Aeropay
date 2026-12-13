@@ -30,9 +30,10 @@ Non-custodial P2P marketplace escrow on Cardano combining **Aiken smart contract
 | Artifact | Value |
 |---|---|
 | **Network** | `preprod` |
-| **Validator (`escrow.escrow.spend`)** | Hash `6e8a55d0fbe098f993a88bf3133014fe481c2b07881337df38c11fa0` (parameterised by ContractsLibrary `Settings` NFT) |
-| **ContractsLibrary Settings** | Deployed per-instance via `just -f off-chain/Justfile settings-init` (see `spec/escrow.md`) |
-| **Preprod Script Address** | Derived deterministically from the deployed `Settings` reference via `just -f off-chain/Justfile dev` |
+| **Escrow Script Address (Preprod)** | `addr_test1wzxaf0gasfr0f7knpcy952c48rql0a08zdwhcjwrp42hvec8rruac` |
+| **Escrow Script Hash (parameterised)** | `8dd4bd1d8246f4fad30e085a2b1538c1f7f5e7135d7c49c30d557667` |
+| **Unparameterised Validator (`escrow.escrow.spend`)** | `6e8a55d0fbe098f993a88bf3133014fe481c2b07881337df38c11fa0` |
+| **ContractsLibrary Settings Init Tx** | [`3b9953a285b21dac8dbc73ae6f32fb9eb77827dd869718298ca9dae37dade69e`](https://preprod.cardanoscan.io/transaction/3b9953a285b21dac8dbc73ae6f32fb9eb77827dd869718298ca9dae37dade69e) |
 
 ## Quick Start
 

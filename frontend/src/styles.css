@@ -1,9 +1,12 @@
 @import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap");
 
 :root {
-  --cyan: #18b9d0;
-  --cyan-bright: #22d3ee;
-  --cyan-dark: #0e9bb0;
+  --brand-deep: #1e299d;
+  --brand-mid: #185ce4;
+  --brand-sky: #099ff6;
+  --cyan: #185ce4;
+  --cyan-bright: #38bdf8;
+  --cyan-dark: #1e299d;
   --ink: #0b1120;
   --ink-soft: #1e293b;
   --muted: #64748b;
@@ -11,7 +14,7 @@
   --card: #ffffff;
   --border: #e2e8f0;
   --shadow-card: 0 20px 45px -15px rgba(11, 17, 32, 0.1);
-  --shadow-glow: 0 12px 32px -8px rgba(24, 185, 208, 0.42);
+  --shadow-glow: 0 12px 32px -8px rgba(24, 92, 228, 0.45);
 }
 
 * {
@@ -29,9 +32,9 @@ body {
 
 .hero-backdrop {
   background:
-    radial-gradient(circle at 82% 18%, rgba(34, 211, 238, 0.24) 0%, transparent 45%),
-    radial-gradient(circle at 12% 75%, rgba(2, 132, 199, 0.18) 0%, transparent 42%),
-    linear-gradient(160deg, #050a14 0%, #0b1528 55%, #0f172a 100%);
+    radial-gradient(circle at 82% 18%, rgba(9, 159, 246, 0.28) 0%, transparent 46%),
+    radial-gradient(circle at 12% 75%, rgba(30, 41, 157, 0.34) 0%, transparent 45%),
+    linear-gradient(155deg, #060b1a 0%, #0b1636 52%, #0f1b3d 100%);
   color: #ffffff;
   padding: 22px 24px 96px;
 }
@@ -63,9 +66,16 @@ body {
 
 .brand-wordmark {
   font-size: 22px;
-  font-weight: 800;
-  letter-spacing: -0.04em;
+  font-weight: 700;
+  letter-spacing: -0.03em;
   color: #ffffff;
+}
+
+.brand-wordmark-dark {
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  color: #1e299d;
 }
 
 .brand-tag {
@@ -94,9 +104,9 @@ body {
 }
 
 .pill-dark-cyan {
-  background: rgba(34, 211, 238, 0.14);
-  color: var(--cyan-bright);
-  border: 1px solid rgba(34, 211, 238, 0.3);
+  background: rgba(9, 159, 246, 0.16);
+  color: #60c5ff;
+  border: 1px solid rgba(56, 189, 248, 0.32);
 }
 
 .pill-dark-ok {
@@ -106,9 +116,9 @@ body {
 }
 
 .pill-light {
-  background: #e0f7fa;
-  color: #0e7490;
-  border: 1px solid #bae6fd;
+  background: #eff6ff;
+  color: #1e299d;
+  border: 1px solid #bfdbfe;
 }
 
 .pill-ok {
@@ -177,7 +187,7 @@ body {
 }
 
 .hero-gradient {
-  background: linear-gradient(125deg, #22d3ee 0%, #38bdf8 55%, #a5f3fc 100%);
+  background: linear-gradient(125deg, #38bdf8 0%, #60a5fa 50%, #93c5fd 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
 }
@@ -244,8 +254,8 @@ body {
 }
 
 .step-card.active {
-  border-color: var(--cyan);
-  background: linear-gradient(135deg, #ffffff 0%, #ecfeff 100%);
+  border-color: var(--brand-mid);
+  background: linear-gradient(135deg, #ffffff 0%, #eff6ff 100%);
   transform: translateY(-2px);
 }
 
@@ -357,9 +367,9 @@ body {
 }
 
 .product-item.selected {
-  border-color: var(--cyan);
-  background: linear-gradient(135deg, #ffffff 0%, #ecfeff 100%);
-  box-shadow: 0 10px 24px -10px rgba(24, 185, 208, 0.35);
+  border-color: var(--brand-mid);
+  background: linear-gradient(135deg, #ffffff 0%, #eff6ff 100%);
+  box-shadow: 0 10px 24px -10px rgba(24, 92, 228, 0.32);
 }
 
 .product-left {
@@ -380,8 +390,8 @@ body {
 }
 
 .product-item.selected .product-icon {
-  background: #cffafe;
-  color: #0e7490;
+  background: #dbeafe;
+  color: #1e299d;
 }
 
 .price-ada {
@@ -417,7 +427,7 @@ body {
 }
 
 .btn-primary {
-  background: linear-gradient(135deg, #18b9d0 0%, #0284c7 100%);
+  background: linear-gradient(135deg, #1e299d 0%, #185ce4 55%, #099ff6 100%);
   color: #ffffff;
   box-shadow: var(--shadow-glow);
 }
@@ -622,14 +632,14 @@ body {
   width: 48px;
   height: 48px;
   border-radius: 999px;
-  background: var(--cyan);
+  background: linear-gradient(135deg, #1e299d 0%, #099ff6 100%);
   color: #ffffff;
   display: grid;
   place-items: center;
   margin: 0 auto 12px;
   font-size: 24px;
   font-weight: 900;
-  box-shadow: 0 0 0 6px rgba(24, 185, 208, 0.22);
+  box-shadow: 0 0 0 6px rgba(24, 92, 228, 0.24);
 }
 
 /* On-chain Datum Inspector */

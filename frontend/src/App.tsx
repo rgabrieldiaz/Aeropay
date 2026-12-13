@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import {
   type AiVerificationResult,
   checkPreprodConnection,
@@ -17,21 +17,30 @@ import {
 
 type OrderStage = "select" | "locked" | "shipped" | "released" | "refunded";
 
-function AeropayLogo({ size = 28 }: { size?: number }) {
+function AeropayLogo({ size = 38 }: { size?: number }) {
+  const uid = useId();
+  const gradId = `aeroGrad-${uid}`;
+  const maskId = `aeroTagMask-${uid}`;
   return (
-    <svg width={size} height={size} viewBox="0 0 36 36" fill="none" aria-hidden="true">
-      <rect width="36" height="36" rx="10" fill="url(#aeroGrad)" />
-      <path
-        d="M27.2 9.4L8.8 16.9c-.9.4-.8 1.7.1 2l5.2 1.8 2 5.4c.3.9 1.6 1 2 .1l9.9-15.4c.4-.7-.2-1.7-.8-1.4z"
-        fill="#FFFFFF"
-      />
-      <path d="M14.1 20.7l12.2-10.2-8.8 11.4-.5 3.6-2.9-4.8z" fill="#BAE6FD" />
+    <svg width={size} height={size} viewBox="0 0 44 44" fill="none" aria-hidden="true">
       <defs>
-        <linearGradient id="aeroGrad" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#22D3EE" />
-          <stop offset="1" stopColor="#0284C7" />
+        <linearGradient id={gradId} x1="4" y1="4" x2="40" y2="40" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#1e299d" />
+          <stop offset="52%" stopColor="#185ce4" />
+          <stop offset="100%" stopColor="#099ff6" />
         </linearGradient>
+        <mask id={maskId}>
+          <rect width="44" height="44" fill="#ffffff" />
+          <circle cx="28.5" cy="22" r="2.35" fill="#000000" transform="rotate(-45 22 22)" />
+        </mask>
       </defs>
+      <rect width="44" height="44" rx="10" fill={`url(#${gradId})`} />
+      <g transform="rotate(-45 22 22)" mask={`url(#${maskId})`}>
+        <path
+          d="M11 16.5C11 15.12 12.12 14 13.5 14H25.8C26.55 14 27.27 14.32 27.76 14.88L32.65 20.38C33.48 21.31 33.48 22.69 32.65 23.62L27.76 29.12C27.27 29.68 26.55 30 25.8 30H13.5C12.12 30 11 28.88 11 27.5V16.5Z"
+          fill="#ffffff"
+        />
+      </g>
     </svg>
   );
 }
@@ -267,7 +276,7 @@ export default function App() {
             <div className="brand">
               <AeropayLogo size={38} />
               <div>
-                <div className="brand-wordmark">aeropay</div>
+                <div className="brand-wordmark">AeroPay</div>
                 <div className="brand-tag">Cardano Trust Market · Non-Custodial Escrow</div>
               </div>
             </div>
@@ -674,13 +683,10 @@ export default function App() {
                     display: "inline-flex",
                     alignItems: "center",
                     gap: 8,
-                    fontWeight: 800,
-                    fontSize: 18,
-                    letterSpacing: "-0.03em",
                   }}
                 >
-                  <AeropayLogo size={24} />
-                  <span>aeropay</span>
+                  <AeropayLogo size={26} />
+                  <span className="brand-wordmark-dark">AeroPay</span>
                 </div>
 
                 <div className="phone-status-card">

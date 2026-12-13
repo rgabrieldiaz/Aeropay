@@ -42,12 +42,12 @@
       }
 
       .dark {
-        background: radial-gradient(circle at 85% 15%, rgba(24, 185, 208, 0.22) 0%, #0b1120 55%, #060913 100%);
+        background: radial-gradient(circle at 85% 15%, rgba(9, 159, 246, 0.25) 0%, #0b1430 55%, #060916 100%);
         color: #ffffff;
       }
 
       .light {
-        background: radial-gradient(circle at 90% 10%, #e0f7fa 0%, #f8fafc 45%, #ffffff 100%);
+        background: radial-gradient(circle at 90% 10%, #dbeafe 0%, #f8fafc 45%, #ffffff 100%);
         color: #0f172a;
       }
 
@@ -64,42 +64,25 @@
         display: flex;
         align-items: center;
         gap: 12px;
-        font-size: 20px;
-        font-weight: 800;
+        font-size: 22px;
+        font-weight: 700;
         letter-spacing: -0.03em;
       }
 
-      .brand-mark {
-        width: 36px;
-        height: 36px;
-        border-radius: 10px;
-        background: linear-gradient(135deg, #22d3ee, #0284c7);
-        display: grid;
-        place-items: center;
-        color: #fff;
-        font-weight: 900;
-        font-size: 18px;
-      }
-
-      .pill {
-        padding: 7px 16px;
-        border-radius: 999px;
-        font-size: 13px;
-        font-weight: 700;
-        letter-spacing: 0.03em;
-        text-transform: uppercase;
+      .light .brand {
+        color: #1e299d;
       }
 
       .dark .pill {
-        background: rgba(34, 211, 238, 0.14);
-        color: #22d3ee;
-        border: 1px solid rgba(34, 211, 238, 0.35);
+        background: rgba(9, 159, 246, 0.16);
+        color: #60c5ff;
+        border: 1px solid rgba(56, 189, 248, 0.35);
       }
 
       .light .pill {
-        background: #e0f7fa;
-        color: #0e7490;
-        border: 1px solid #a5f3fc;
+        background: #eff6ff;
+        color: #1e299d;
+        border: 1px solid #bfdbfe;
       }
 
       .hero-title {
@@ -118,8 +101,23 @@
         margin-bottom: 24px;
       }
 
+      .pill {
+        padding: 7px 16px;
+        border-radius: 999px;
+        font-size: 13px;
+        font-weight: 700;
+        letter-spacing: 0.03em;
+        text-transform: uppercase;
+      }
+
       .cyan {
-        background: linear-gradient(135deg, #22d3ee, #06b6d4);
+        background: linear-gradient(135deg, #185ce4, #099ff6);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+      }
+
+      .dark .cyan {
+        background: linear-gradient(135deg, #38bdf8, #60a5fa);
         -webkit-background-clip: text;
         -webkit-text-fill-color: transparent;
       }
@@ -216,8 +214,8 @@
       }
 
       .flow-step.highlight {
-        border-color: #18b9d0;
-        background: #ecfeff;
+        border-color: #185ce4;
+        background: #eff6ff;
       }
 
       .step-num {
@@ -233,7 +231,7 @@
       }
 
       .flow-step.highlight .step-num {
-        background: #18b9d0;
+        background: linear-gradient(135deg, #1e299d, #099ff6);
       }
 
       .flow-step h4 {
@@ -275,8 +273,24 @@
     <section class="slide dark">
       <div class="topbar">
         <div class="brand">
-          <div class="brand-mark">A</div>
-          <span>aeropay</span>
+          <svg width="38" height="38" viewBox="0 0 44 44" fill="none">
+            <defs>
+              <linearGradient id="apGrad" x1="4" y1="4" x2="40" y2="40" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#1e299d" />
+                <stop offset="52%" stop-color="#185ce4" />
+                <stop offset="100%" stop-color="#099ff6" />
+              </linearGradient>
+              <mask id="apMask">
+                <rect width="44" height="44" fill="#ffffff" />
+                <circle cx="28.5" cy="22" r="2.35" fill="#000000" transform="rotate(-45 22 22)" />
+              </mask>
+            </defs>
+            <rect width="44" height="44" rx="10" fill="url(#apGrad)" />
+            <g transform="rotate(-45 22 22)" mask="url(#apMask)">
+              <path d="M11 16.5C11 15.12 12.12 14 13.5 14H25.8C26.55 14 27.27 14.32 27.76 14.88L32.65 20.38C33.48 21.31 33.48 22.69 32.65 23.62L27.76 29.12C27.27 29.68 26.55 30 25.8 30H13.5C12.12 30 11 28.88 11 27.5V16.5Z" fill="#ffffff" />
+            </g>
+          </svg>
+          <span>AeroPay</span>
         </div>
         <span class="pill">AlwaysTrue · Build DeFi on Cardano 2026</span>
       </div>
@@ -302,8 +316,24 @@
     <section class="slide light">
       <div class="topbar">
         <div class="brand">
-          <div class="brand-mark">A</div>
-          <span>aeropay</span>
+          <svg width="38" height="38" viewBox="0 0 44 44" fill="none">
+            <defs>
+              <linearGradient id="apGrad" x1="4" y1="4" x2="40" y2="40" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#1e299d" />
+                <stop offset="52%" stop-color="#185ce4" />
+                <stop offset="100%" stop-color="#099ff6" />
+              </linearGradient>
+              <mask id="apMask">
+                <rect width="44" height="44" fill="#ffffff" />
+                <circle cx="28.5" cy="22" r="2.35" fill="#000000" transform="rotate(-45 22 22)" />
+              </mask>
+            </defs>
+            <rect width="44" height="44" rx="10" fill="url(#apGrad)" />
+            <g transform="rotate(-45 22 22)" mask="url(#apMask)">
+              <path d="M11 16.5C11 15.12 12.12 14 13.5 14H25.8C26.55 14 27.27 14.32 27.76 14.88L32.65 20.38C33.48 21.31 33.48 22.69 32.65 23.62L27.76 29.12C27.27 29.68 26.55 30 25.8 30H13.5C12.12 30 11 28.88 11 27.5V16.5Z" fill="#ffffff" />
+            </g>
+          </svg>
+          <span>AeroPay</span>
         </div>
         <span class="pill">01 · The Problem</span>
       </div>
@@ -348,8 +378,24 @@
     <section class="slide dark">
       <div class="topbar">
         <div class="brand">
-          <div class="brand-mark">A</div>
-          <span>aeropay</span>
+          <svg width="38" height="38" viewBox="0 0 44 44" fill="none">
+            <defs>
+              <linearGradient id="apGrad" x1="4" y1="4" x2="40" y2="40" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#1e299d" />
+                <stop offset="52%" stop-color="#185ce4" />
+                <stop offset="100%" stop-color="#099ff6" />
+              </linearGradient>
+              <mask id="apMask">
+                <rect width="44" height="44" fill="#ffffff" />
+                <circle cx="28.5" cy="22" r="2.35" fill="#000000" transform="rotate(-45 22 22)" />
+              </mask>
+            </defs>
+            <rect width="44" height="44" rx="10" fill="url(#apGrad)" />
+            <g transform="rotate(-45 22 22)" mask="url(#apMask)">
+              <path d="M11 16.5C11 15.12 12.12 14 13.5 14H25.8C26.55 14 27.27 14.32 27.76 14.88L32.65 20.38C33.48 21.31 33.48 22.69 32.65 23.62L27.76 29.12C27.27 29.68 26.55 30 25.8 30H13.5C12.12 30 11 28.88 11 27.5V16.5Z" fill="#ffffff" />
+            </g>
+          </svg>
+          <span>AeroPay</span>
         </div>
         <span class="pill">02 · The Solution</span>
       </div>
@@ -387,8 +433,24 @@
     <section class="slide light">
       <div class="topbar">
         <div class="brand">
-          <div class="brand-mark">A</div>
-          <span>aeropay</span>
+          <svg width="38" height="38" viewBox="0 0 44 44" fill="none">
+            <defs>
+              <linearGradient id="apGrad" x1="4" y1="4" x2="40" y2="40" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#1e299d" />
+                <stop offset="52%" stop-color="#185ce4" />
+                <stop offset="100%" stop-color="#099ff6" />
+              </linearGradient>
+              <mask id="apMask">
+                <rect width="44" height="44" fill="#ffffff" />
+                <circle cx="28.5" cy="22" r="2.35" fill="#000000" transform="rotate(-45 22 22)" />
+              </mask>
+            </defs>
+            <rect width="44" height="44" rx="10" fill="url(#apGrad)" />
+            <g transform="rotate(-45 22 22)" mask="url(#apMask)">
+              <path d="M11 16.5C11 15.12 12.12 14 13.5 14H25.8C26.55 14 27.27 14.32 27.76 14.88L32.65 20.38C33.48 21.31 33.48 22.69 32.65 23.62L27.76 29.12C27.27 29.68 26.55 30 25.8 30H13.5C12.12 30 11 28.88 11 27.5V16.5Z" fill="#ffffff" />
+            </g>
+          </svg>
+          <span>AeroPay</span>
         </div>
         <span class="pill">03 · 6-Step Flow</span>
       </div>
@@ -442,8 +504,24 @@
     <section class="slide dark">
       <div class="topbar">
         <div class="brand">
-          <div class="brand-mark">A</div>
-          <span>aeropay</span>
+          <svg width="38" height="38" viewBox="0 0 44 44" fill="none">
+            <defs>
+              <linearGradient id="apGrad" x1="4" y1="4" x2="40" y2="40" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#1e299d" />
+                <stop offset="52%" stop-color="#185ce4" />
+                <stop offset="100%" stop-color="#099ff6" />
+              </linearGradient>
+              <mask id="apMask">
+                <rect width="44" height="44" fill="#ffffff" />
+                <circle cx="28.5" cy="22" r="2.35" fill="#000000" transform="rotate(-45 22 22)" />
+              </mask>
+            </defs>
+            <rect width="44" height="44" rx="10" fill="url(#apGrad)" />
+            <g transform="rotate(-45 22 22)" mask="url(#apMask)">
+              <path d="M11 16.5C11 15.12 12.12 14 13.5 14H25.8C26.55 14 27.27 14.32 27.76 14.88L32.65 20.38C33.48 21.31 33.48 22.69 32.65 23.62L27.76 29.12C27.27 29.68 26.55 30 25.8 30H13.5C12.12 30 11 28.88 11 27.5V16.5Z" fill="#ffffff" />
+            </g>
+          </svg>
+          <span>AeroPay</span>
         </div>
         <span class="pill">04 · Architecture</span>
       </div>
@@ -485,8 +563,24 @@
     <section class="slide light">
       <div class="topbar">
         <div class="brand">
-          <div class="brand-mark">A</div>
-          <span>aeropay</span>
+          <svg width="38" height="38" viewBox="0 0 44 44" fill="none">
+            <defs>
+              <linearGradient id="apGrad" x1="4" y1="4" x2="40" y2="40" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#1e299d" />
+                <stop offset="52%" stop-color="#185ce4" />
+                <stop offset="100%" stop-color="#099ff6" />
+              </linearGradient>
+              <mask id="apMask">
+                <rect width="44" height="44" fill="#ffffff" />
+                <circle cx="28.5" cy="22" r="2.35" fill="#000000" transform="rotate(-45 22 22)" />
+              </mask>
+            </defs>
+            <rect width="44" height="44" rx="10" fill="url(#apGrad)" />
+            <g transform="rotate(-45 22 22)" mask="url(#apMask)">
+              <path d="M11 16.5C11 15.12 12.12 14 13.5 14H25.8C26.55 14 27.27 14.32 27.76 14.88L32.65 20.38C33.48 21.31 33.48 22.69 32.65 23.62L27.76 29.12C27.27 29.68 26.55 30 25.8 30H13.5C12.12 30 11 28.88 11 27.5V16.5Z" fill="#ffffff" />
+            </g>
+          </svg>
+          <span>AeroPay</span>
         </div>
         <span class="pill">05 · Business &amp; Profitability</span>
       </div>
@@ -531,8 +625,24 @@
     <section class="slide dark">
       <div class="topbar">
         <div class="brand">
-          <div class="brand-mark">A</div>
-          <span>aeropay</span>
+          <svg width="38" height="38" viewBox="0 0 44 44" fill="none">
+            <defs>
+              <linearGradient id="apGrad" x1="4" y1="4" x2="40" y2="40" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#1e299d" />
+                <stop offset="52%" stop-color="#185ce4" />
+                <stop offset="100%" stop-color="#099ff6" />
+              </linearGradient>
+              <mask id="apMask">
+                <rect width="44" height="44" fill="#ffffff" />
+                <circle cx="28.5" cy="22" r="2.35" fill="#000000" transform="rotate(-45 22 22)" />
+              </mask>
+            </defs>
+            <rect width="44" height="44" rx="10" fill="url(#apGrad)" />
+            <g transform="rotate(-45 22 22)" mask="url(#apMask)">
+              <path d="M11 16.5C11 15.12 12.12 14 13.5 14H25.8C26.55 14 27.27 14.32 27.76 14.88L32.65 20.38C33.48 21.31 33.48 22.69 32.65 23.62L27.76 29.12C27.27 29.68 26.55 30 25.8 30H13.5C12.12 30 11 28.88 11 27.5V16.5Z" fill="#ffffff" />
+            </g>
+          </svg>
+          <span>AeroPay</span>
         </div>
         <span class="pill">06 · Roadmap to Mainnet</span>
       </div>
@@ -577,8 +687,24 @@
     <section class="slide light">
       <div class="topbar">
         <div class="brand">
-          <div class="brand-mark">A</div>
-          <span>aeropay</span>
+          <svg width="38" height="38" viewBox="0 0 44 44" fill="none">
+            <defs>
+              <linearGradient id="apGrad" x1="4" y1="4" x2="40" y2="40" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#1e299d" />
+                <stop offset="52%" stop-color="#185ce4" />
+                <stop offset="100%" stop-color="#099ff6" />
+              </linearGradient>
+              <mask id="apMask">
+                <rect width="44" height="44" fill="#ffffff" />
+                <circle cx="28.5" cy="22" r="2.35" fill="#000000" transform="rotate(-45 22 22)" />
+              </mask>
+            </defs>
+            <rect width="44" height="44" rx="10" fill="url(#apGrad)" />
+            <g transform="rotate(-45 22 22)" mask="url(#apMask)">
+              <path d="M11 16.5C11 15.12 12.12 14 13.5 14H25.8C26.55 14 27.27 14.32 27.76 14.88L32.65 20.38C33.48 21.31 33.48 22.69 32.65 23.62L27.76 29.12C27.27 29.68 26.55 30 25.8 30H13.5C12.12 30 11 28.88 11 27.5V16.5Z" fill="#ffffff" />
+            </g>
+          </svg>
+          <span>AeroPay</span>
         </div>
         <span class="pill">07 · Team &amp; Live Repo</span>
       </div>

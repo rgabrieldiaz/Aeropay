@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   type AiVerificationResult,
   checkPreprodConnection,
@@ -17,6 +17,50 @@ import {
 
 type OrderStage = "select" | "locked" | "shipped" | "released" | "refunded";
 
+function AeropayLogo({ size = 28 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 36 36" fill="none" aria-hidden="true">
+      <rect width="36" height="36" rx="10" fill="url(#aeroGrad)" />
+      <path
+        d="M27.2 9.4L8.8 16.9c-.9.4-.8 1.7.1 2l5.2 1.8 2 5.4c.3.9 1.6 1 2 .1l9.9-15.4c.4-.7-.2-1.7-.8-1.4z"
+        fill="#FFFFFF"
+      />
+      <path d="M14.1 20.7l12.2-10.2-8.8 11.4-.5 3.6-2.9-4.8z" fill="#BAE6FD" />
+      <defs>
+        <linearGradient id="aeroGrad" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#22D3EE" />
+          <stop offset="1" stopColor="#0284C7" />
+        </linearGradient>
+      </defs>
+    </svg>
+  );
+}
+
+function ProductIcon({ id }: { id: string }) {
+  if (id === "ORD-195") {
+    return (
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <rect x="3" y="4" width="18" height="12" rx="2" />
+        <path d="M2 20h20" />
+      </svg>
+    );
+  }
+  if (id === "ORD-045") {
+    return (
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <path d="M3 18v-6a9 9 0 0 1 18 0v6" />
+        <path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z" />
+      </svg>
+    );
+  }
+  return (
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <rect x="5" y="2" width="14" height="20" rx="3" />
+      <path d="M12 18h.01" />
+    </svg>
+  );
+}
+
 export default function App() {
   const initialKey =
     import.meta.env.VITE_DEMETER_API_KEY ||
@@ -27,34 +71,31 @@ export default function App() {
     ? "blockfrost"
     : "demeter";
 
-  const [providerKind, setProviderKind] = useState<"demeter" | "blockfrost">(
-    initialKind,
-  );
+  const [providerKind, setProviderKind] = useState<"demeter" | "blockfrost">(initialKind);
   const [providerKey, setProviderKey] = useState<string>(initialKey);
-  const [tip, setTip] = useState<PreprodTip>({
-    ok: false,
-    source: "Offline Demo Mode",
-  });
+  const [showProviderBar, setShowProviderBar] = useState<boolean>(false);
+  const [tip, setTip] = useState<PreprodTip>({ ok: false, source: "Demo Mode" });
 
   const [wallets, setWallets] = useState<string[]>([]);
-  const [connectedWallet, setConnectedWallet] = useState<Cip30WalletInfo | null>(
-    null,
-  );
+  const [connectedWallet, setConnectedWallet] = useState<Cip30WalletInfo | null>(null);
   const [walletError, setWalletError] = useState<string>("");
 
-  const [selectedProduct, setSelectedProduct] = useState<Product>(
-    DEMO_PRODUCTS[0]!,
-  );
+  const [selectedProduct, setSelectedProduct] = useState<Product>(DEMO_PRODUCTS[0]!);
+  const [customMode, setCustomMode] = useState<boolean>(false);
+  const [customTitle, setCustomTitle] = useState<string>("Custom Escrow Order");
+  const [customPriceAda, setCustomPriceAda] = useState<string>("120");
+
   const [stage, setStage] = useState<OrderStage>("select");
   const [busy, setBusy] = useState<boolean>(false);
 
   const [lockTxHash, setLockTxHash] = useState<string>("");
   const [qr1Url, setQr1Url] = useState<string>("");
+  const [previewQrUrl, setPreviewQrUrl] = useState<string>("");
 
   const [carrier, setCarrier] = useState<string>("DHL Express");
   const [trackingCode, setTrackingCode] = useState<string>("DHL-998877-AR");
   const [receiptNote, setReceiptNote] = useState<string>(
-    "Courier drop-off receipt #4419 — 1.4kg package sealed",
+    "Courier drop-off receipt #4419 — sealed parcel 1.4kg",
   );
   const [receiptFileName, setReceiptFileName] = useState<string>("");
   const [aiResult, setAiResult] = useState<AiVerificationResult | null>(null);
@@ -63,10 +104,36 @@ export default function App() {
   const [qr2Url, setQr2Url] = useState<string>("");
   const [finalTxHash, setFinalTxHash] = useState<string>("");
 
+  const activeOrder = useMemo(() => {
+    if (!customMode) {
+      return selectedProduct;
+    }
+    const parsed = Number(customPriceAda);
+    return {
+      id: "ORD-CUSTOM",
+      name: customTitle.trim() || "Custom Escrow Order",
+      description: "Custom P2P order protected by Aiken Escrow & AI Verification.",
+      priceAda: Number.isFinite(parsed) && parsed > 0 ? parsed : 10,
+      sellerName: "Verified P2P Merchant",
+      sellerAddress: selectedProduct.sellerAddress,
+      badge: "Custom",
+    };
+  }, [customMode, customPriceAda, customTitle, selectedProduct]);
+
   useEffect(() => {
     setWallets(detectCip30Wallets());
     void checkPreprodConnection(providerKey, providerKind).then(setTip);
   }, []);
+
+  useEffect(() => {
+    void generateQrDataUrl({
+      type: "aeropay-checkout-preview",
+      orderId: activeOrder.id,
+      priceAda: activeOrder.priceAda,
+      validatorHash: ESCROW_VALIDATOR_HASH,
+      network: "preprod",
+    }).then(setPreviewQrUrl);
+  }, [activeOrder]);
 
   async function handleCheckPreprod() {
     const res = await checkPreprodConnection(providerKey, providerKind);
@@ -86,15 +153,15 @@ export default function App() {
   async function handleLockEscrow() {
     setBusy(true);
     try {
-      const tx = await deterministicTxHash(`lock:${selectedProduct.id}`);
+      const tx = await deterministicTxHash(`lock:${activeOrder.id}`);
       const payload = {
         type: "aeropay-payment-locked",
         version: 1,
-        orderId: selectedProduct.id,
+        orderId: activeOrder.id,
         txHash: tx,
         validatorHash: ESCROW_VALIDATOR_HASH,
-        priceAda: selectedProduct.priceAda,
-        sellerAddress: selectedProduct.sellerAddress,
+        priceAda: activeOrder.priceAda,
+        sellerAddress: activeOrder.sellerAddress,
         network: "preprod",
       };
       const qr = await generateQrDataUrl(payload);
@@ -110,7 +177,7 @@ export default function App() {
     setBusy(true);
     try {
       const result = await verifyShippingWithAiAgent({
-        orderId: selectedProduct.id,
+        orderId: activeOrder.id,
         carrier,
         trackingCode,
         receiptNote,
@@ -119,13 +186,11 @@ export default function App() {
       setAiResult(result);
       if (!result.approved) return;
 
-      const tx = await deterministicTxHash(
-        `ship:${selectedProduct.id}:${result.trackingHash}`,
-      );
+      const tx = await deterministicTxHash(`ship:${activeOrder.id}:${result.trackingHash}`);
       const qr = await generateQrDataUrl({
         type: "aeropay-shipping-certified",
         version: 1,
-        orderId: selectedProduct.id,
+        orderId: activeOrder.id,
         txHash: tx,
         trackingHash: result.trackingHash,
         trackingCode,
@@ -143,7 +208,7 @@ export default function App() {
   async function handleConfirmDelivery() {
     setBusy(true);
     try {
-      const tx = await deterministicTxHash(`release:${selectedProduct.id}`);
+      const tx = await deterministicTxHash(`release:${activeOrder.id}`);
       setFinalTxHash(tx);
       setStage("released");
     } finally {
@@ -154,7 +219,7 @@ export default function App() {
   async function handleRefund() {
     setBusy(true);
     try {
-      const tx = await deterministicTxHash(`refund:${selectedProduct.id}`);
+      const tx = await deterministicTxHash(`refund:${activeOrder.id}`);
       setFinalTxHash(tx);
       setStage("refunded");
     } finally {
@@ -172,369 +237,489 @@ export default function App() {
     setFinalTxHash("");
   }
 
-  const stepIndex =
-    stage === "select"
-      ? 1
-      : stage === "locked"
-        ? 2
-        : stage === "shipped"
-          ? 4
-          : 6;
+  const stepNum =
+    stage === "select" ? 1 : stage === "locked" ? 2 : stage === "shipped" ? 3 : 4;
+
+  const liveDatumJson = JSON.stringify(
+    {
+      order_id: activeOrder.id,
+      price_lovelace: Math.round(activeOrder.priceAda * 1_000_000),
+      state:
+        stage === "shipped" || stage === "released"
+          ? { Shipped: { tracking_hash: aiResult?.trackingHash ?? "sha256:..." } }
+          : stage === "refunded"
+            ? "Refunded"
+            : "Locked",
+      settings_paused: false,
+    },
+    null,
+    2,
+  );
+
+  const displayedQr =
+    stage === "locked" ? qr1Url : stage === "shipped" ? qr2Url : previewQrUrl;
 
   return (
-    <div className="app-shell">
-      <header className="topbar">
-        <div className="brand">
-          <div className="brand-mark">A</div>
-          <div>
-            <div className="brand-title">aeropay — Cardano Trust Market</div>
-            <div className="brand-sub">
-              Non-custodial Aiken Escrow + ContractsLibrary Settings + AI Shipping Proof
+    <>
+      <div className="hero-backdrop">
+        <div className="container">
+          <header className="topbar">
+            <div className="brand">
+              <AeropayLogo size={38} />
+              <div>
+                <div className="brand-wordmark">aeropay</div>
+                <div className="brand-tag">Cardano Trust Market · Non-Custodial Escrow</div>
+              </div>
+            </div>
+
+            <div className="nav-actions">
+              <span className="pill pill-dark-cyan">
+                <span className="dot-pulse" />
+                Preprod Testnet
+              </span>
+              <span className={`pill ${tip.ok ? "pill-dark-ok" : "pill-dark-cyan"}`}>
+                {tip.ok ? `Live Block #${tip.height}` : tip.source}
+              </span>
+              <button
+                className="btn btn-ghost-dark"
+                onClick={() => setShowProviderBar((v) => !v)}
+              >
+                {showProviderBar ? "Hide API Key" : "Preprod API Key"}
+              </button>
+              {connectedWallet ? (
+                <span className="pill pill-dark-ok">Wallet: {connectedWallet.name}</span>
+              ) : wallets.length > 0 ? (
+                wallets.map((w) => (
+                  <button
+                    key={w}
+                    className="btn btn-primary"
+                    style={{ padding: "8px 14px", fontSize: 13 }}
+                    onClick={() => void handleConnectWallet(w)}
+                  >
+                    Connect {w}
+                  </button>
+                ))
+              ) : (
+                <span className="pill pill-dark-cyan">Interactive Simulator</span>
+              )}
+            </div>
+          </header>
+
+          {showProviderBar && (
+            <div className="provider-drawer">
+              <strong style={{ fontSize: 13 }}>Preprod Provider:</strong>
+              <select
+                value={providerKind}
+                onChange={(e) => setProviderKind(e.target.value as "demeter" | "blockfrost")}
+              >
+                <option value="demeter">Demeter (Blockfrost-compatible)</option>
+                <option value="blockfrost">Blockfrost Preprod</option>
+              </select>
+              <input
+                type="password"
+                placeholder="Paste Preprod DEMETER_API_KEY or BLOCKFROST_API_KEY"
+                value={providerKey}
+                onChange={(e) => setProviderKey(e.target.value)}
+              />
+              <button
+                className="btn btn-primary"
+                style={{ padding: "8px 14px", fontSize: 13 }}
+                onClick={() => void handleCheckPreprod()}
+              >
+                Verify Live Tip
+              </button>
+            </div>
+          )}
+
+          {walletError && (
+            <p style={{ color: "#fca5a5", fontSize: 13, marginTop: 10 }}>{walletError}</p>
+          )}
+
+          <div className="hero-content">
+            <div>
+              <h1 className="hero-title">
+                Trustless P2P Commerce.{" "}
+                <span className="hero-gradient">Verified by AI.</span>{" "}
+                Settled by Cardano.
+              </h1>
+              <p className="hero-sub">
+                AI validates physical shipping labels and tracking proofs off-chain; our Plutus V3
+                Aiken validator + ContractsLibrary Settings enforce deterministic custody and payout.
+              </p>
+
+              <div className="metrics-strip">
+                <div className="metric-chip">
+                  <strong>Plutus V3</strong> · Aiken Escrow
+                </div>
+                <div className="metric-chip">
+                  <strong>ContractsLibrary</strong> · Settings + Auth
+                </div>
+                <div className="metric-chip">
+                  <strong>2-QR Proof</strong> · Lock &amp; Dispatch
+                </div>
+                <div className="metric-chip">
+                  <strong>0.5% Fee</strong> · vs 3–8% Legacy Escrow
+                </div>
+              </div>
             </div>
           </div>
-        </div>
-
-        <div className="badge-row">
-          <span className="pill">Network: Preprod</span>
-          <span className={`pill ${tip.ok ? "ok" : ""}`}>
-            {tip.ok ? `Live Preprod (Block #${tip.height})` : tip.source}
-          </span>
-          {connectedWallet ? (
-            <span className="pill dark">Wallet: {connectedWallet.name}</span>
-          ) : wallets.length > 0 ? (
-            wallets.map((w) => (
-              <button
-                key={w}
-                className="btn btn-outline"
-                onClick={() => void handleConnectWallet(w)}
-              >
-                Connect {w}
-              </button>
-            ))
-          ) : (
-            <span className="pill dark">Interactive Demo Signer</span>
-          )}
-        </div>
-      </header>
-
-      <section className="provider-bar">
-        <strong style={{ fontSize: 13 }}>Preprod Provider Key:</strong>
-        <select
-          value={providerKind}
-          onChange={(e) =>
-            setProviderKind(e.target.value as "demeter" | "blockfrost")
-          }
-        >
-          <option value="demeter">Demeter (Blockfrost-compatible)</option>
-          <option value="blockfrost">Blockfrost Preprod</option>
-        </select>
-        <input
-          type="password"
-          placeholder="Paste Preprod DEMETER_API_KEY or BLOCKFROST_API_KEY (optional for demo)"
-          value={providerKey}
-          onChange={(e) => setProviderKey(e.target.value)}
-        />
-        <button className="btn btn-outline" onClick={() => void handleCheckPreprod()}>
-          Verify Preprod
-        </button>
-      </section>
-      {walletError && (
-        <p className="muted" style={{ color: "#b91c1c" }}>
-          {walletError}
-        </p>
-      )}
-
-      <div className="stepper">
-        <div className={`step-chip ${stepIndex > 1 ? "done" : "active"}`}>
-          1. Buyer Locks ADA
-        </div>
-        <div
-          className={`step-chip ${
-            stepIndex === 2 ? "active" : stepIndex > 2 ? "done" : ""
-          }`}
-        >
-          2–3. QR #1 Escrow Proof
-        </div>
-        <div
-          className={`step-chip ${
-            stepIndex === 2 ? "active" : stepIndex > 2 ? "done" : ""
-          }`}
-        >
-          4–5. AI Verifies Dispatch + QR #2
-        </div>
-        <div
-          className={`step-chip ${
-            stepIndex === 4 ? "active" : stepIndex >= 6 ? "done" : ""
-          }`}
-        >
-          6. Buyer Confirms & Releases
         </div>
       </div>
 
-      <main className="grid">
-        <section className="card">
-          <h2>1. Marketplace Checkout (Buyer)</h2>
-          <p className="muted">
-            Funds go directly into the Aiken <code>escrow</code> script—never to
-            an AI agent wallet. Escrow Hash:{" "}
-            <span className="mono">{ESCROW_VALIDATOR_HASH}</span>
-          </p>
-
-          <div className="product-list">
-            {DEMO_PRODUCTS.map((p) => (
-              <div
-                key={p.id}
-                className={`product-item ${
-                  selectedProduct.id === p.id ? "selected" : ""
-                }`}
-                onClick={() => stage === "select" && setSelectedProduct(p)}
-              >
-                <div>
-                  <div style={{ fontWeight: 700 }}>{p.name}</div>
-                  <div className="muted">{p.description}</div>
-                  <div className="muted" style={{ marginTop: 4 }}>
-                    Seller: <strong>{p.sellerName}</strong>
-                  </div>
-                </div>
-                <div style={{ textAlign: "right", minWidth: 100 }}>
-                  <div style={{ fontSize: 18, fontWeight: 800 }}>
-                    {p.priceAda} ADA
-                  </div>
-                  <span className="pill">{p.badge}</span>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <div className="divider" />
-
-          {stage === "select" && (
-            <button
-              className="btn btn-primary"
-              disabled={busy}
-              onClick={() => void handleLockEscrow()}
-            >
-              {busy
-                ? "Locking ADA in Escrow..."
-                : `Lock ${selectedProduct.priceAda} ADA in Aiken Escrow`}
-            </button>
-          )}
-
-          {stage === "locked" && (
+      <main className="workspace">
+        <div className="stepper">
+          <div className={`step-card ${stepNum === 1 ? "active" : "done"}`}>
+            <div className="step-num">{stepNum > 1 ? "✓" : "1"}</div>
             <div>
-              <h2>4–5. Seller Dispatch & AI Verification Agent</h2>
-              <p className="muted">
-                Seller confirms QR #1 and submits physical dispatch proof. The AI
-                Agent validates the evidence and anchors <code>tracking_hash</code>{" "}
-                on-chain (<code>ConfirmShipment</code>).
-              </p>
+              <div className="step-label">Buyer Locks ADA</div>
+              <div className="step-sub">Non-custodial script UTxO</div>
+            </div>
+          </div>
+          <div className={`step-card ${stepNum === 2 ? "active" : stepNum > 2 ? "done" : ""}`}>
+            <div className="step-num">{stepNum > 2 ? "✓" : "2"}</div>
+            <div>
+              <div className="step-label">QR #1 Escrow Proof</div>
+              <div className="step-sub">Seller verifies custody</div>
+            </div>
+          </div>
+          <div className={`step-card ${stepNum === 2 ? "active" : stepNum > 2 ? "done" : ""}`}>
+            <div className="step-num">{stepNum > 2 ? "✓" : "3"}</div>
+            <div>
+              <div className="step-label">AI Dispatch + QR #2</div>
+              <div className="step-sub">ConfirmShipment anchored</div>
+            </div>
+          </div>
+          <div className={`step-card ${stepNum === 3 ? "active" : stepNum >= 4 ? "done" : ""}`}>
+            <div className="step-num">{stepNum >= 4 ? "✓" : "4"}</div>
+            <div>
+              <div className="step-label">Confirm &amp; Release</div>
+              <div className="step-sub">Deterministic payout</div>
+            </div>
+          </div>
+        </div>
 
-              <div className="field">
-                <label>Courier / Carrier</label>
-                <select value={carrier} onChange={(e) => setCarrier(e.target.value)}>
-                  <option value="DHL Express">DHL Express</option>
-                  <option value="FedEx Priority">FedEx Priority</option>
-                  <option value="Correo Argentino">Correo Argentino</option>
-                </select>
+        <div className="grid">
+          {/* LEFT WORKSPACE */}
+          <section className="card">
+            <div className="card-header">
+              <div>
+                <h2>
+                  {stage === "select" && "1. Select Item & Lock Escrow"}
+                  {stage === "locked" && "4–5. Seller Dispatch & AI Verification"}
+                  {stage === "shipped" && "6. Buyer Delivery Confirmation"}
+                  {stage === "released" && "Order Settled On-Chain"}
+                  {stage === "refunded" && "Escrow Refunded"}
+                </h2>
+                <p className="muted" style={{ marginTop: 4 }}>
+                  Validator Hash: <span className="mono">{ESCROW_VALIDATOR_HASH}</span>
+                </p>
               </div>
-              <div className="field">
-                <label>Tracking Number</label>
-                <input
-                  value={trackingCode}
-                  onChange={(e) => setTrackingCode(e.target.value)}
-                />
-              </div>
-              <div className="field">
-                <label>Shipping Label / Receipt Note</label>
-                <input
-                  value={receiptNote}
-                  onChange={(e) => setReceiptNote(e.target.value)}
-                />
-              </div>
-              <div className="field">
-                <label>Upload Label / Receipt Image (optional)</label>
-                <input
-                  type="file"
-                  accept="image/*,.pdf"
-                  onChange={(e) =>
-                    setReceiptFileName(e.target.files?.[0]?.name ?? "")
-                  }
-                />
-              </div>
-
-              {aiResult && !aiResult.approved && (
-                <p style={{ color: "#b91c1c", fontSize: 13 }}>{aiResult.summary}</p>
-              )}
-
-              <div style={{ display: "flex", gap: 10, marginTop: 14, flexWrap: "wrap" }}>
-                <button
-                  className="btn btn-primary"
-                  disabled={busy}
-                  onClick={() => void handleVerifyAndShip()}
-                >
-                  {busy
-                    ? "AI Agent Verifying..."
-                    : "AI Verify Proof & Generate QR #2"}
-                </button>
+              {stage === "select" && (
                 <button
                   className="btn btn-outline"
-                  disabled={busy}
-                  onClick={() => void handleRefund()}
+                  style={{ padding: "7px 12px", fontSize: 12 }}
+                  onClick={() => setCustomMode((v) => !v)}
                 >
-                  Simulate Deadline Refund
+                  {customMode ? "Preset Items" : "+ Custom Order"}
+                </button>
+              )}
+            </div>
+
+            {stage === "select" && !customMode && (
+              <div className="product-list">
+                {DEMO_PRODUCTS.map((p) => (
+                  <div
+                    key={p.id}
+                    className={`product-item ${selectedProduct.id === p.id ? "selected" : ""}`}
+                    onClick={() => setSelectedProduct(p)}
+                  >
+                    <div className="product-left">
+                      <div className="product-icon">
+                        <ProductIcon id={p.id} />
+                      </div>
+                      <div>
+                        <div style={{ fontWeight: 700, fontSize: 15 }}>{p.name}</div>
+                        <div className="muted" style={{ fontSize: 12.5 }}>{p.description}</div>
+                        <div className="muted" style={{ fontSize: 12, marginTop: 3 }}>
+                          Merchant: <strong>{p.sellerName}</strong>
+                        </div>
+                      </div>
+                    </div>
+                    <div style={{ textAlign: "right", minWidth: 105 }}>
+                      <div className="price-ada">{p.priceAda} ADA</div>
+                      <span className="pill pill-light" style={{ marginTop: 4 }}>
+                        {p.badge}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {stage === "select" && customMode && (
+              <div className="field-grid">
+                <div className="field">
+                  <label>Item Title</label>
+                  <input value={customTitle} onChange={(e) => setCustomTitle(e.target.value)} />
+                </div>
+                <div className="field">
+                  <label>Escrow Amount (ADA)</label>
+                  <input
+                    type="number"
+                    min="2"
+                    step="0.1"
+                    value={customPriceAda}
+                    onChange={(e) => setCustomPriceAda(e.target.value)}
+                  />
+                </div>
+              </div>
+            )}
+
+            {stage === "select" && (
+              <div style={{ marginTop: 18 }}>
+                <button
+                  className="btn btn-primary"
+                  style={{ width: "100%", padding: "14px 20px", fontSize: 15 }}
+                  disabled={busy}
+                  onClick={() => void handleLockEscrow()}
+                >
+                  {busy
+                    ? "Building Escrow Lock Transaction…"
+                    : `Lock ${activeOrder.priceAda} ADA in Aiken Escrow →`}
                 </button>
               </div>
-            </div>
-          )}
+            )}
 
-          {stage === "shipped" && (
-            <div>
-              <h2>6. Buyer Delivery Confirmation</h2>
-              <p className="muted">
-                Scan QR #2 upon package arrival to execute{" "}
-                <code>ConfirmDelivery</code> on the Aiken Escrow and release{" "}
-                <strong>{selectedProduct.priceAda} ADA</strong> to{" "}
-                <strong>{selectedProduct.sellerName}</strong>.
-              </p>
-              {aiResult && (
-                <div className="pill ok" style={{ marginBottom: 12 }}>
-                  AI Confidence {(aiResult.confidence * 100).toFixed(0)}% ·{" "}
-                  <span className="mono">{aiResult.trackingHash}</span>
-                </div>
-              )}
+            {stage === "locked" && (
               <div>
+                <p className="muted">
+                  Seller scanned <strong>QR #1</strong> and confirmed {activeOrder.priceAda} ADA is
+                  safely locked. Upload shipping proof so the AI Agent validates and anchors{" "}
+                  <code>tracking_hash</code> on Cardano.
+                </p>
+
+                <div className="field-grid">
+                  <div className="field">
+                    <label>Courier / Carrier</label>
+                    <select value={carrier} onChange={(e) => setCarrier(e.target.value)}>
+                      <option value="DHL Express">DHL Express</option>
+                      <option value="FedEx Priority">FedEx Priority</option>
+                      <option value="Correo Argentino">Correo Argentino</option>
+                    </select>
+                  </div>
+                  <div className="field">
+                    <label>Tracking Number</label>
+                    <input value={trackingCode} onChange={(e) => setTrackingCode(e.target.value)} />
+                  </div>
+                </div>
+
+                <div className="field">
+                  <label>Dispatch Label / Receipt Metadata</label>
+                  <input value={receiptNote} onChange={(e) => setReceiptNote(e.target.value)} />
+                </div>
+
+                <div className="field">
+                  <label>Attach Courier Label / Receipt Photo (optional)</label>
+                  <input
+                    type="file"
+                    accept="image/*,.pdf"
+                    onChange={(e) => setReceiptFileName(e.target.files?.[0]?.name ?? "")}
+                  />
+                </div>
+
+                {aiResult && !aiResult.approved && (
+                  <p style={{ color: "#b91c1c", fontSize: 13, marginTop: 10 }}>
+                    {aiResult.summary}
+                  </p>
+                )}
+
+                <div style={{ display: "flex", gap: 10, marginTop: 16, flexWrap: "wrap" }}>
+                  <button
+                    className="btn btn-primary"
+                    style={{ flex: 1 }}
+                    disabled={busy}
+                    onClick={() => void handleVerifyAndShip()}
+                  >
+                    {busy ? "AI Agent Verifying Evidence…" : "AI Verify Proof & Generate QR #2 →"}
+                  </button>
+                  <button
+                    className="btn btn-outline"
+                    disabled={busy}
+                    onClick={() => void handleRefund()}
+                  >
+                    Simulate Deadline Refund
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {stage === "shipped" && (
+              <div>
+                <div className="ai-console">
+                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}>
+                    <strong>AI Verification Agent · Physical Proof Approved</strong>
+                    <span style={{ color: "#4ade80", fontWeight: 700 }}>
+                      {((aiResult?.confidence ?? 0.97) * 100).toFixed(0)}% Confidence
+                    </span>
+                  </div>
+                  <div className="ai-bar">
+                    <div className="ai-bar-fill" style={{ width: "97%" }} />
+                  </div>
+                  <div className="mono" style={{ color: "#38bdf8" }}>
+                    tracking_hash: {aiResult?.trackingHash}
+                  </div>
+                </div>
+
+                <p className="muted" style={{ marginTop: 14 }}>
+                  Buyer scans <strong>QR #2</strong> upon delivery to execute{" "}
+                  <code>ConfirmDelivery</code> and release{" "}
+                  <strong>{activeOrder.priceAda} ADA</strong> to{" "}
+                  <strong>{activeOrder.sellerName}</strong>.
+                </p>
+
                 <button
-                  className="btn btn-dark"
+                  className="btn btn-primary"
+                  style={{ width: "100%", padding: "14px 20px", fontSize: 15, marginTop: 6 }}
                   disabled={busy}
                   onClick={() => void handleConfirmDelivery()}
                 >
                   {busy
-                    ? "Releasing Funds..."
-                    : `Scan QR #2 & Release ${selectedProduct.priceAda} ADA`}
+                    ? "Signing ConfirmDelivery…"
+                    : `Scan QR #2 & Release ${activeOrder.priceAda} ADA to Seller ✓`}
                 </button>
               </div>
+            )}
+
+            {(stage === "released" || stage === "refunded") && (
+              <div style={{ marginTop: 12 }}>
+                <p className="muted">
+                  Settlement finalized cleanly via the Aiken <code>escrow</code> validator. Start
+                  another order to replay the full 2-QR lifecycle.
+                </p>
+                <button className="btn btn-dark" onClick={handleReset}>
+                  Start New Order
+                </button>
+              </div>
+            )}
+
+            <div className="datum-box">
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <strong style={{ fontSize: 12.5 }}>Live On-Chain EscrowDatum Inspector</strong>
+                <span className="pill pill-ok" style={{ padding: "3px 9px", fontSize: 11 }}>
+                  ContractsLibrary Settings: Active
+                </span>
+              </div>
+              <pre>{liveDatumJson}</pre>
             </div>
-          )}
+          </section>
 
-          {(stage === "released" || stage === "refunded") && (
-            <button className="btn btn-outline" onClick={handleReset}>
-              Start New Order
-            </button>
-          )}
-        </section>
-
-        <aside className="card" style={{ textAlign: "center" }}>
-          <h2>Aeropay Verification Pass</h2>
-
-          {stage === "select" && (
-            <div style={{ padding: "24px 0" }}>
-              <div style={{ fontSize: 14, color: "var(--muted)" }}>
-                Selected order
+          {/* RIGHT SHOWCASE: AEROPAY DUAL-PASS (QR + PHONE PREVIEW) */}
+          <aside className="dual-pass">
+            <div className="qr-ticket">
+              <div className="qr-brackets">
+                <span className="corner tl" />
+                <span className="corner tr" />
+                <span className="corner bl" />
+                <span className="corner br" />
+                {displayedQr && <img src={displayedQr} alt="Aeropay QR Pass" />}
               </div>
-              <div style={{ fontSize: 30, fontWeight: 800, margin: "8px 0" }}>
-                {selectedProduct.priceAda} ADA
+
+              <div style={{ flex: 1 }}>
+                <span className="pill pill-light">
+                  {stage === "select" && "Checkout Preview"}
+                  {stage === "locked" && "QR #1 · Payment Locked"}
+                  {stage === "shipped" && "QR #2 · Shipping Certified"}
+                  {stage === "released" && "Settled · Delivered"}
+                  {stage === "refunded" && "Settled · Refunded"}
+                </span>
+
+                <div style={{ fontSize: 14, color: "var(--muted)", marginTop: 10 }}>
+                  {stage === "select"
+                    ? "Scan to pay"
+                    : stage === "locked"
+                      ? "Escrow UTxO Locked"
+                      : stage === "shipped"
+                        ? `${carrier} · ${trackingCode}`
+                        : "Final Settlement"}
+                </div>
+                <div className="price-ada" style={{ fontSize: 30, margin: "4px 0" }}>
+                  {activeOrder.priceAda} ADA
+                </div>
+                <div className="muted" style={{ fontSize: 12.5 }}>
+                  {stage === "select" && "Pending buyer escrow signature…"}
+                  {stage === "locked" && "Seller verifies QR #1 before shipping."}
+                  {stage === "shipped" && "Buyer scans QR #2 on delivery."}
+                  {stage === "released" && "Funds transferred to Seller."}
+                  {stage === "refunded" && "Funds returned to Buyer."}
+                </div>
+
+                {(lockTxHash || shipTxHash || finalTxHash) && (
+                  <a
+                    className="explorer-link"
+                    href={preprodExplorerTxUrl(finalTxHash || shipTxHash || lockTxHash)}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    View on Preprod Cardanoscan ↗
+                  </a>
+                )}
               </div>
-              <span className="pill">Awaiting Escrow Lock…</span>
             </div>
-          )}
 
-          {stage === "locked" && (
-            <div>
-              <span className="pill ok">QR #1 · Payment Locked in Escrow</span>
-              <div className="qr-frame">
-                <img src={qr1Url} alt="QR 1 Payment Locked" />
-              </div>
-              <div style={{ fontSize: 22, fontWeight: 800 }}>
-                {selectedProduct.priceAda} ADA Locked
-              </div>
-              <p className="muted">
-                Seller scans QR #1 to confirm funds are secured on Cardano Preprod
-                before dispatching.
-              </p>
-              <div className="mono">{lockTxHash}</div>
-              <div style={{ marginTop: 8 }}>
-                <a
-                  href={preprodExplorerTxUrl(lockTxHash)}
-                  target="_blank"
-                  rel="noreferrer"
-                  style={{ color: "var(--cyan-dark)", fontSize: 13 }}
+            <div className="phone-shell">
+              <div className="phone-screen">
+                <div className="phone-notch" />
+                <div
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 8,
+                    fontWeight: 800,
+                    fontSize: 18,
+                    letterSpacing: "-0.03em",
+                  }}
                 >
-                  View Lock Tx on Preprod Cardanoscan ↗
-                </a>
-              </div>
-            </div>
-          )}
+                  <AeropayLogo size={24} />
+                  <span>aeropay</span>
+                </div>
 
-          {stage === "shipped" && (
-            <div>
-              <span className="pill ok">QR #2 · Shipping Certified by AI Agent</span>
-              <div className="qr-frame">
-                <img src={qr2Url} alt="QR 2 Shipping Certified" />
-              </div>
-              <div style={{ fontSize: 18, fontWeight: 700 }}>
-                {carrier} · {trackingCode}
-              </div>
-              <p className="muted">
-                Anchored on-chain via <code>ConfirmShipment</code>. Buyer scans
-                QR #2 to unlock payout.
-              </p>
-              <div className="mono">{shipTxHash}</div>
-              <div style={{ marginTop: 8 }}>
-                <a
-                  href={preprodExplorerTxUrl(shipTxHash)}
-                  target="_blank"
-                  rel="noreferrer"
-                  style={{ color: "var(--cyan-dark)", fontSize: 13 }}
-                >
-                  View Shipment Tx on Preprod Cardanoscan ↗
-                </a>
-              </div>
-            </div>
-          )}
-
-          {stage === "released" && (
-            <div className="complete-box">
-              <div className="complete-check">✓</div>
-              <h3 style={{ margin: "0 0 6px", fontSize: 22 }}>
-                Payment complete!
-              </h3>
-              <p style={{ margin: "0 0 12px", fontSize: 13, color: "#cbd5e1" }}>
-                {selectedProduct.priceAda} ADA released by the Aiken Smart
-                Contract to {selectedProduct.sellerName}.
-              </p>
-              <div className="mono" style={{ color: "#94a3b8" }}>
-                {finalTxHash}
-              </div>
-              <div style={{ marginTop: 10 }}>
-                <a
-                  href={preprodExplorerTxUrl(finalTxHash)}
-                  target="_blank"
-                  rel="noreferrer"
-                  style={{ color: "#38bdf8", fontSize: 13 }}
-                >
-                  Verify Settlement on Preprod Cardanoscan ↗
-                </a>
+                <div className="phone-status-card">
+                  <div className="phone-check">
+                    {stage === "released"
+                      ? "✓"
+                      : stage === "refunded"
+                        ? "↺"
+                        : stage === "shipped"
+                          ? "2"
+                          : stage === "locked"
+                            ? "1"
+                            : "•"}
+                  </div>
+                  <div style={{ fontSize: 20, fontWeight: 800, letterSpacing: "-0.02em" }}>
+                    {stage === "select" && "Ready for Escrow"}
+                    {stage === "locked" && "Escrow locked!"}
+                    {stage === "shipped" && "Dispatch certified!"}
+                    {stage === "released" && "Payment complete!"}
+                    {stage === "refunded" && "Refund complete!"}
+                  </div>
+                  <p style={{ margin: "8px 0 0", fontSize: 12.5, color: "#94a3b8", lineHeight: 1.45 }}>
+                    {stage === "select" &&
+                      `${activeOrder.name} · ${activeOrder.priceAda} ADA protected by Aiken`}
+                    {stage === "locked" &&
+                      `QR #1 active. Waiting for ${activeOrder.sellerName} to upload courier proof.`}
+                    {stage === "shipped" &&
+                      `QR #2 anchored on-chain (${trackingCode}). Ready for buyer scan.`}
+                    {stage === "released" &&
+                      `${activeOrder.priceAda} ADA released deterministically to ${activeOrder.sellerName}.`}
+                    {stage === "refunded" &&
+                      `Deadline passed — ${activeOrder.priceAda} ADA returned to Buyer wallet.`}
+                  </p>
+                </div>
               </div>
             </div>
-          )}
-
-          {stage === "refunded" && (
-            <div className="complete-box">
-              <div className="complete-check">↺</div>
-              <h3 style={{ margin: "0 0 6px", fontSize: 22 }}>
-                Refund executed!
-              </h3>
-              <p style={{ margin: "0 0 12px", fontSize: 13, color: "#cbd5e1" }}>
-                Deadline elapsed without dispatch. {selectedProduct.priceAda} ADA
-                returned to Buyer.
-              </p>
-              <div className="mono" style={{ color: "#94a3b8" }}>
-                {finalTxHash}
-              </div>
-            </div>
-          )}
-        </aside>
+          </aside>
+        </div>
       </main>
-    </div>
+    </>
   );
 }

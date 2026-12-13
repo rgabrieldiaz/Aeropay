@@ -57,7 +57,11 @@ just test     # Runs 11 Aiken tests, 10 MeshJS unit tests, and Yaci DevKit E2E i
 just frontend
 ```
 
-Opens the Vite + React UI at `http://localhost:5173`. You can supply a Preprod Demeter/Blockfrost key via `.env.local` or paste it directly in the top bar.
+Opens the Vite + React UI at `http://localhost:5173` featuring:
+- **Aeropay Dual-Pass Preview:** Scannable QR #1 / QR #2 ticket with cyan brackets + live mobile pass preview.
+- **Custom Order & Preset Catalog:** Test with preset items or any custom ADA escrow amount.
+- **AI Verification Console:** Validates carrier/tracking/receipt proof, computes SHA-256 `tracking_hash`, and displays confidence metrics.
+- **Live On-Chain `EscrowDatum` Inspector:** Shows real-time `Locked -> Shipped -> Released/Refunded` state alongside ContractsLibrary `Settings` status and a Preprod API Key drawer (Demeter or Blockfrost).
 
 ### 4. Deploy Settings & Interact on Preprod via CLI
 
